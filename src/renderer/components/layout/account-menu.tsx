@@ -82,6 +82,8 @@ export function AccountMenu({
           exit={{
             opacity: 0,
             scale: 0.95,
+            // No second click on an item (e.g. Sign out) while it fades out.
+            pointerEvents: "none",
             transition: { duration: 0.15, ease: [0.23, 1, 0.32, 1] },
           }}
         >

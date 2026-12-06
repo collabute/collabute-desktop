@@ -337,7 +337,7 @@ function SentDocumentAttachment({
 function SentPastedTextCard({ part }: { part: HomeChatPastedTextDisplayPart }) {
   return (
     <details className="group w-full min-w-[15rem] max-w-[30rem] overflow-hidden rounded-xl border border-border bg-card/70">
-      <summary className="flex list-none items-center gap-2.5 px-2.5 py-2 outline-none transition-colors hover:bg-chat-inset focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+      <summary className="press-subtle flex list-none items-center gap-2.5 px-2.5 py-2 outline-none transition-colors hover:bg-chat-inset focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-chat-raised text-muted-foreground">
           <HugeiconsIcon icon={ScanIcon} size={17} weight="regular" />
         </span>

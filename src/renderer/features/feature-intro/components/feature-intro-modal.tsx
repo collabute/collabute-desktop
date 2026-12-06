@@ -156,6 +156,9 @@ export function FeatureIntroModal({
                   type="button"
                   aria-label={`Slide ${index + 1}`}
                   onClick={() => goToSlide(index)}
+                  // Keeps its own width transition (the global press rule
+                  // would replace it).
+                  data-press="none"
                   className={cn(
                     "ui-focus-target h-1.5 rounded-full transition-[width,background-color] duration-[var(--motion-normal)] ease-[var(--ease-settle)] motion-reduce:transition-none",
                     index === slideIndex

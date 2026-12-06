@@ -667,7 +667,7 @@ function SpeakerLegendBar({
                 aria-pressed={isActive}
                 onClick={() => onToggleSpeaker(speaker)}
                 className={cn(
-                  "flex h-7 shrink-0 items-center gap-2 rounded-full border px-3 text-xs font-medium transition-colors active:scale-[0.97]",
+                  "flex h-7 shrink-0 items-center gap-2 rounded-full border px-3 text-xs font-medium transition-colors",
                   isActive
                     ? "border-transparent bg-foreground/[0.1] text-foreground"
                     : "border-border text-muted-foreground hover:border-foreground/25 hover:text-foreground"

@@ -226,7 +226,7 @@ function FirstAskPanel({
                   <Button
                     type="button"
                     size="sm"
-                    className="rounded-full transition-transform duration-150 ease-out active:scale-[0.96]"
+                    className="rounded-full"
                     onClick={onAsked}
                   >
                     {t("Got it")}
@@ -302,7 +302,7 @@ function FirstAskPanel({
                   <Button
                     type="button"
                     size="sm"
-                    className="gap-1.5 rounded-full transition-transform duration-150 ease-out active:scale-[0.96]"
+                    className="gap-1.5 rounded-full"
                     onClick={() => void talk()}
                     disabled={listening}
                   >
@@ -313,7 +313,7 @@ function FirstAskPanel({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="rounded-full text-muted-foreground transition-transform duration-150 ease-out active:scale-[0.96]"
+                    className="rounded-full text-muted-foreground"
                     onClick={() => {
                       trackEvent(ONBOARDING_EVENTS.SKIPPED_STEP, {
                         flowId: PRODUCT_ONBOARDING_TOUR_ID,

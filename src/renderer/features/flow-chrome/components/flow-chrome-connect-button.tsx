@@ -65,7 +65,7 @@ export function FlowChromeConnectButton({
         disabled={connection.connecting}
         onClick={() => void connection.connect()}
         className={cn(
-          "inline-flex h-11 items-center gap-2 rounded-full bg-primary px-6 text-[14px] font-medium text-primary-foreground transition-[opacity,scale] duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100",
+          "inline-flex h-11 items-center gap-2 rounded-full bg-primary px-6 text-[14px] font-medium text-primary-foreground transition-[opacity,scale] duration-150 ease-out hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 disabled:",
           className
         )}
       >

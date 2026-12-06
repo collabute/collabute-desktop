@@ -678,8 +678,7 @@
     transition:
       background-color 150ms ease,
       box-shadow 150ms ease,
-      color 150ms ease,
-      transform 160ms var(--ease-out-strong);
+      color 150ms ease;
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -721,8 +720,7 @@
   .card-glass-hover {
     transition:
       background-color 150ms ease,
-      box-shadow 150ms ease,
-      transform 160ms var(--ease-out-strong);
+      box-shadow 150ms ease;
   }
   .card-glass-hover:hover {
     background: var(--sidebar-accent);
@@ -1930,13 +1928,20 @@
 /* ─── Press feedback ────────────────────────────────────────────────────
    Emil: every pressable element answers the press with scale(0.97), on a
    160ms strong ease-out, so the app feels like it heard the click. Wide rows
-   (w-full, .press-subtle, cards) press to 0.985 so their edges don't jump. Menu items and
-   options don't scale (they flash, like native menus). framer-motion buttons
-   opt out with data-press="none": they animate their own transform.
+   (w-full or .press-subtle) press to 0.985 so their edges don't jump.
+   - A pressable holding the pressed control doesn't scale too (:has), so a
+     row with icon buttons never double-scales.
+   - Menu items and options don't scale (they flash, like native menus).
+   - Opt out with data-press="none": framer-motion buttons (they drive their
+     own transform) and anything whose own transition must survive, since
+     this rule replaces a button's transition list.
+   - Don't add active:scale-* to buttons; it would multiply with this.
    In the utilities layer so it outranks single-class transition utilities;
    it lists the colour properties too, so hover colour fades keep working. */
 @layer utilities {
-  :is(button, [role="button"], [role="tab"], summary, .sidebar-row-hover, .card-glass-hover):not(:disabled):not([aria-disabled="true"]):not([data-press="none"]):not([role="menuitem"]):not([role="option"]) {
+  :is(button, [role="button"], [role="tab"], summary):not(:disabled):not(
+      [aria-disabled="true"]
+    ):not([data-press="none"]):not([role="menuitem"]):not([role="option"]) {
     transition:
       color 150ms ease,
       background-color 150ms ease,
@@ -1952,10 +1957,24 @@
       rotate 160ms var(--ease-out-strong),
       translate 160ms var(--ease-out-strong);
   }
-  :is(button, [role="button"], [role="tab"], summary, .sidebar-row-hover, .card-glass-hover):not(:disabled):not([aria-disabled="true"]):not([data-press="none"]):not([role="menuitem"]):not([role="option"]):active {
+  :is(button, [role="button"], [role="tab"], summary):not(:disabled):not(
+      [aria-disabled="true"]
+    ):not([data-press="none"]):not([role="menuitem"]):not([role="option"]):not(
+      :has(:is(button, [role="button"], [role="tab"], summary):active)
+    ):active {
     transform: scale(0.97);
   }
-  :is(button, [role="button"], [role="tab"], summary, .sidebar-row-hover, .card-glass-hover):not(:disabled):not([aria-disabled="true"]):not([data-press="none"]):not([role="menuitem"]):not([role="option"]):is([class~="w-full"], .press-subtle, .card-glass-hover):active {
+  :is(button, [role="button"], [role="tab"], summary):not(:disabled):not(
+      [aria-disabled="true"]
+    ):not([data-press="none"]):not([role="menuitem"]):not([role="option"]):not(
+      :has(:is(button, [role="button"], [role="tab"], summary):active)
+    ):is([class~="w-full"], .press-subtle):active {
     transform: scale(0.985);
+  }
+  /* Reduced motion: no size change on press; colour feedback stays. */
+  @media (prefers-reduced-motion: reduce) {
+    :is(button, [role="button"], [role="tab"], summary):active {
+      transform: none !important;
+    }
   }
 }
