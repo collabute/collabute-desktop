@@ -42,7 +42,8 @@ export const LAUNCH_HYPE_WORDS = [
   "introducing a new way",
 ] as const;
 
-const EMOJI = /\p{Extended_Pictographic}/u;
+// Emoji that render as pictures by default; ©, ™, ↗ and ▶ are plain text.
+const EMOJI = /\p{Emoji_Presentation}|\uFE0F/u;
 
 function findWords(text: string, words: readonly string[]): string[] {
   const lower = text.toLowerCase();
@@ -60,7 +61,7 @@ export function copyProblems(
 ): string[] {
   const problems: string[] = [];
   if (text.includes("!")) problems.push("exclamation mark");
-  if (EMOJI.test(text.replace(/[⌘⌥⇧⌃↩]|\uFE0E/gu, ""))) problems.push("emoji");
+  if (EMOJI.test(text)) problems.push("emoji");
   for (const word of findWords(text, words))
     problems.push(`hype word "${word}"`);
   return problems;

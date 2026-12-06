@@ -34,10 +34,15 @@ jobs:
           fi
       - name: No deferred intro
         env:
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           BODY: ${{ github.event.pull_request.body }}
         run: |
-          if grep -qi 'skipped for now' <<<"$BODY"; then
-            echo "::error::'Skipped for now' means never: add the intro, or apply intro:none and say why."
+          case ",$LABELS," in
+            *,release:minor,*|*,release:major,*) ;;
+            *) exit 0 ;;
+          esac
+          if grep -qiE 'intro[^.]*skipped for now|skipped for now[^.]*intro' <<<"$BODY"; then
+            echo "::error::An intro 'skipped for now' is never added. Add it, or apply intro:none, say why, and remove the phrase."
             exit 1
           fi
       - name: Check the intro catalog

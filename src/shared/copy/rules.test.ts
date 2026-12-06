@@ -15,6 +15,7 @@ describe("copyProblems", () => {
   it("passes plain copy and Mac key symbols", () => {
     expect(copyProblems("Double-tap ⌘, say it.")).toEqual([]);
     expect(copyProblems("You unlocked a free month of Pro")).toEqual([]);
+    expect(copyProblems("© 2026 Collabute · Open ↗ · ▶ Play")).toEqual([]);
   });
 });
 

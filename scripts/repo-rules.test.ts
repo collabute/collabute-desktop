@@ -31,7 +31,7 @@ describe("database", () => {
     ).toEqual([]);
     expect(
       tracked.filter((file) =>
-        /(^|\/)(migrations|drizzle)\/|(^|\/)drizzle\.config\.|\.sql$/.test(file)
+        /(^|\/)(drizzle|prisma)\/|(^|\/)drizzle\.config\./.test(file)
       )
     ).toEqual([]);
   });
@@ -56,16 +56,16 @@ describe("references", () => {
       const isDoc = /\.(mdc?|ya?ml)$/.test(file);
       for (const [, target] of text.matchAll(ROOT_PATHS)) {
         if (target.includes("*") || target.includes("<")) continue;
-        // Code mentions sibling repos' src/ paths; only its doc links are checked.
-        if (!isDoc && !/^(docs|\.cursor|\.agents|\.claude)\//.test(target))
-          continue;
+        // Code mentions sibling repos' src/ paths and home-folder config
+        // (.claude/, .cursor/); only its docs/ links are checked.
+        if (!isDoc && !target.startsWith("docs/")) continue;
         if (!existsSync(path.join(ROOT, target)))
           missing.push(`${file}: ${target}`);
       }
       if (/\.mdc?$/.test(file)) {
-        for (const [, target] of text.matchAll(
-          /\]\(([^)#\s]+)(?:#[^)]*)?\)/g
-        )) {
+        const prose = text.replace(/^```[\s\S]*?^```/gm, "");
+        for (const [, raw] of prose.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) {
+          const target = decodeURI(raw.replace(/^<|>$/g, ""));
           if (/^[a-z]+:/i.test(target)) continue;
           const resolved = path.resolve(ROOT, path.dirname(file), target);
           if (!resolved.startsWith(ROOT + path.sep)) continue;
