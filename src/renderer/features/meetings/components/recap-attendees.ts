@@ -1,8 +1,10 @@
-import type { MeetingDetail, SlackRecipientMatch } from "@shared/types";
+import type { MeetingDetail } from "@shared/types";
 
-export interface SlackShareParticipantCandidate {
+/** A meeting attendee the recap can be emailed to. */
+export interface RecapAttendee {
   participantEmail: string;
   participantName: string;
+  avatarUrl?: string | null;
 }
 
 function normalizeEmail(email: string | null | undefined): string | null {
@@ -14,13 +16,13 @@ function fallbackParticipantName(email: string): string {
   return email.split("@")[0] || email;
 }
 
-export function buildSlackShareParticipantCandidates(
+export function buildRecapAttendees(
   meeting:
     | Pick<MeetingDetail, "participants" | "participantsPreview">
     | null
     | undefined
-): SlackShareParticipantCandidate[] {
-  const candidates = new Map<string, SlackShareParticipantCandidate>();
+): RecapAttendee[] {
+  const candidates = new Map<string, RecapAttendee>();
 
   const pushCandidate = (
     email: string | null | undefined,
@@ -31,7 +33,7 @@ export function buildSlackShareParticipantCandidates(
       return;
     }
 
-    const nextCandidate: SlackShareParticipantCandidate = {
+    const nextCandidate: RecapAttendee = {
       participantEmail: normalizedEmail,
       participantName:
         participantName?.trim() || fallbackParticipantName(normalizedEmail),
@@ -60,17 +62,4 @@ export function buildSlackShareParticipantCandidates(
   }
 
   return Array.from(candidates.values());
-}
-
-export function buildFallbackSlackRecipients(
-  candidates: SlackShareParticipantCandidate[]
-): SlackRecipientMatch[] {
-  return candidates.map((candidate) => ({
-    participantEmail: candidate.participantEmail,
-    participantName: candidate.participantName,
-    slackUserId: null,
-    slackUserName: null,
-    slackAvatarUrl: null,
-    matchConfidence: "none",
-  }));
 }

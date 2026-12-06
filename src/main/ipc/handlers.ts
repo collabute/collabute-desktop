@@ -30,7 +30,6 @@ import {
   normalizeDictationMics,
 } from "../../shared/dictation-mic";
 import {
-  IMESSAGE_AGENT_TONES,
   IPC_CHANNELS,
   normalizeVoiceRepliesMode,
   normalizeVoiceLanguage,
@@ -53,10 +52,6 @@ import type {
   QAStreamEvent,
   ChatRequest,
   ChatStreamEvent,
-  TaskChatRequest,
-  TaskChatStreamEvent,
-  TaskListChatRequest,
-  TaskListChatStreamEvent,
   IntegrationProvider,
   NotificationSettings,
   NotificationPreferencesResponse,
@@ -106,12 +101,6 @@ import type {
   DetectedActionStatus,
   LiveCueViewState,
   VercelIntegrationStatus,
-  ImessageAgentSettings,
-  ImessageAgentStatus,
-  ImessageAgentTone,
-  ImessageAgentSetupResult,
-  PendingImessageSetup,
-  UpdateImessageAgentSettingsInput,
   McpProviderIntegrationStatus,
   CodingAgentProvider,
   CodingAgentConnectInput,
@@ -140,10 +129,6 @@ import type {
   DailyBriefingResponse,
   MorningBriefingResponse,
   ProactiveDeckResponse,
-  BlockerEscalationPrepareRequest,
-  BlockerEscalationPrepareResponse,
-  BlockerEscalationSlackDraftRequest,
-  BlockerEscalationSlackDraftResponse,
   BillingInterval,
   BillingTier,
   PersonalBillingTier,
@@ -164,12 +149,10 @@ import type { SpeechInputService } from "../services/speech-input";
 import type { AuthService } from "../services/auth";
 import type { DesktopCaptureOrchestrator } from "../services/desktop-capture-orchestrator";
 import { createFetchWithAuthRetry } from "../lib/fetch-with-auth-retry";
-import { requestImessageAgentStatus } from "../lib/request-imessage-agent-status";
 import {
   createJsonStatusFetcher,
   pollIntegrationStatus,
 } from "../lib/poll-integration-status";
-import { readIntegrationApiError } from "../lib/read-integration-api-error";
 import type { NotificationService } from "../services/notification.service";
 import type { NetworkMonitor } from "../services/network-monitor";
 import {
@@ -217,8 +200,6 @@ import {
 import { QAClient } from "../services/api/qa-client";
 import { ChatClient } from "../services/api/chat-client";
 import { ChatRequestRegistry } from "../services/api/chat-request-registry";
-import { TaskChatClient } from "../services/api/task-chat-client";
-import { TaskListChatClient } from "../services/api/task-list-chat-client";
 import { OAuthCallbackServer } from "../services/oauth-callback-server";
 import { ipcHandlerRegistry } from "../utils/ipc-handler-registry";
 import { safeOpenExternal } from "../utils/safe-open-external";
@@ -2754,77 +2735,6 @@ export function registerIpcHandlers(
   );
 
   ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.BLOCKER_ESCALATION_PREPARE,
-    async (_, body: BlockerEscalationPrepareRequest) => {
-      const tokens = authService.getTokens();
-      if (!tokens?.accessToken) {
-        throw new Error("Not authenticated");
-      }
-
-      if (isOffline()) {
-        warnOffline("BLOCKER_ESCALATION_PREPARE");
-        throw new Error("Offline");
-      }
-
-      const serverUrl = storageService.getResolvedApiUrl();
-      const response = await fetch(
-        `${serverUrl}/api/insights/blocker-escalation/prepare`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(body),
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error(await parseApiError(response));
-      }
-
-      return (await response.json()) as BlockerEscalationPrepareResponse;
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.BLOCKER_ESCALATION_SLACK_DRAFT,
-    async (
-      _,
-      payload: { sessionId: string; body: BlockerEscalationSlackDraftRequest }
-    ) => {
-      const tokens = authService.getTokens();
-      if (!tokens?.accessToken) {
-        throw new Error("Not authenticated");
-      }
-
-      if (isOffline()) {
-        warnOffline("BLOCKER_ESCALATION_SLACK_DRAFT");
-        throw new Error("Offline");
-      }
-
-      const serverUrl = storageService.getResolvedApiUrl();
-      const response = await fetch(
-        `${serverUrl}/api/insights/blocker-escalation/${payload.sessionId}/slack-draft`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(payload.body),
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error(await parseApiError(response));
-      }
-
-      return (await response.json()) as BlockerEscalationSlackDraftResponse;
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MORNING_BRIEFING_GET,
     async (): Promise<MorningBriefingResponse | null> => {
       const tokens = authService.getTokens();
@@ -2859,295 +2769,6 @@ export function registerIpcHandlers(
       }
 
       return (await response.json()) as MorningBriefingResponse;
-    }
-  );
-
-  // Task AI Insight handler
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TASK_CHAT_INSIGHT,
-    async (_, taskId: string, providerType: string) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        throw new Error("Not authenticated");
-      }
-
-      if (isOffline()) {
-        warnOffline("TASK_CHAT_INSIGHT");
-        throw new Error("Offline");
-      }
-
-      const taskChatClient = new TaskChatClient({
-        baseUrl: serverUrl,
-        token: tokens.accessToken,
-      });
-
-      return await taskChatClient.getInsight(taskId, providerType);
-    }
-  );
-
-  // Task AI Chat messages handler
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TASK_CHAT_MESSAGES,
-    async (_, taskId: string) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        throw new Error("Not authenticated");
-      }
-
-      if (isOffline()) {
-        warnOffline("TASK_CHAT_MESSAGES");
-        return [];
-      }
-
-      const taskChatClient = new TaskChatClient({
-        baseUrl: serverUrl,
-        token: tokens.accessToken,
-      });
-
-      return await taskChatClient.getMessages(taskId);
-    }
-  );
-
-  // Task AI Chat stream handler
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TASK_CHAT_SEND,
-    async (event, request: TaskChatRequest, sessionId?: string) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("TASK_CHAT_SEND");
-        return { success: false, error: "Offline" };
-      }
-
-      const taskChatClient = new TaskChatClient({
-        baseUrl: serverUrl,
-        token: tokens.accessToken,
-      });
-      const sender = event.sender;
-
-      try {
-        await taskChatClient.sendMessage(
-          request,
-          (streamEvent: TaskChatStreamEvent) => {
-            sender.send(IPC_CHANNELS.TASK_CHAT_STREAM, {
-              ...streamEvent,
-              sessionId,
-            });
-          }
-        );
-        return { success: true };
-      } catch (error) {
-        console.error("[TaskChat] Error:", error);
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        };
-      }
-    }
-  );
-
-  // Task AI Chat confirm action
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TASK_CHAT_CONFIRM_ACTION,
-    async (
-      _,
-      payload: {
-        pendingId: string;
-        confirmed: boolean;
-        modifications?: Record<string, unknown>;
-      }
-    ) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      let tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("TASK_CHAT_CONFIRM_ACTION");
-        return { success: false, error: "Offline" };
-      }
-
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const client = new TaskChatClient({
-          baseUrl: serverUrl,
-          token: tokens!.accessToken,
-        });
-
-        try {
-          const result = await client.confirmAction(payload);
-          if (
-            !result.success &&
-            result.error?.includes("401") &&
-            attempt === 0
-          ) {
-            const refreshed = await authService.refreshSession();
-            if (refreshed) {
-              tokens = authService.getTokens();
-              if (tokens?.accessToken) continue;
-            }
-          }
-          return result;
-        } catch (error) {
-          if (attempt === 0) {
-            const refreshed = await authService.refreshSession();
-            if (refreshed) {
-              tokens = authService.getTokens();
-              if (tokens?.accessToken) continue;
-            }
-          }
-          console.error("[TaskChat] Confirm action error:", error);
-          return {
-            success: false,
-            error: error instanceof Error ? error.message : "Unknown error",
-          };
-        }
-      }
-
-      return { success: false, error: "Authentication failed" };
-    }
-  );
-
-  // Task List AI Chat handlers (task-list-level co-pilot)
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TASK_LIST_CHAT_MESSAGES,
-    async () => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        throw new Error("Not authenticated");
-      }
-
-      if (isOffline()) {
-        warnOffline("TASK_LIST_CHAT_MESSAGES");
-        return [];
-      }
-
-      const client = new TaskListChatClient({
-        baseUrl: serverUrl,
-        token: tokens.accessToken,
-      });
-
-      return await client.getMessages();
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TASK_LIST_CHAT_SEND,
-    async (event, request: TaskListChatRequest, sessionId?: string) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("TASK_LIST_CHAT_SEND");
-        return { success: false, error: "Offline" };
-      }
-
-      const client = new TaskListChatClient({
-        baseUrl: serverUrl,
-        token: tokens.accessToken,
-      });
-      const sender = event.sender;
-
-      try {
-        await client.sendMessage(
-          request,
-          (streamEvent: TaskListChatStreamEvent) => {
-            sender.send(IPC_CHANNELS.TASK_LIST_CHAT_STREAM, {
-              ...streamEvent,
-              sessionId,
-            });
-          }
-        );
-        return { success: true };
-      } catch (error) {
-        const errorMsg =
-          error instanceof Error
-            ? error.message
-            : typeof error === "string"
-              ? error
-              : "Unknown error";
-        console.error("[TaskListChat] Error:", errorMsg);
-        return { success: false, error: errorMsg };
-      }
-    }
-  );
-
-  // Task List AI Chat confirm action
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TASK_LIST_CHAT_CONFIRM_ACTION,
-    async (
-      _,
-      payload: {
-        pendingId: string;
-        confirmed: boolean;
-        modifications?: Record<string, unknown>;
-      }
-    ) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      let tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("TASK_LIST_CHAT_CONFIRM_ACTION");
-        return { success: false, error: "Offline" };
-      }
-
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const client = new TaskListChatClient({
-          baseUrl: serverUrl,
-          token: tokens!.accessToken,
-        });
-
-        try {
-          const result = await client.confirmAction(payload);
-          if (
-            !result.success &&
-            result.error?.includes("401") &&
-            attempt === 0
-          ) {
-            const refreshed = await authService.refreshSession();
-            if (refreshed) {
-              tokens = authService.getTokens();
-              if (tokens?.accessToken) continue;
-            }
-          }
-          return result;
-        } catch (error) {
-          if (attempt === 0) {
-            const refreshed = await authService.refreshSession();
-            if (refreshed) {
-              tokens = authService.getTokens();
-              if (tokens?.accessToken) continue;
-            }
-          }
-          console.error("[TaskListChat] Confirm action error:", error);
-          return {
-            success: false,
-            error: error instanceof Error ? error.message : "Unknown error",
-          };
-        }
-      }
-
-      return { success: false, error: "Authentication failed" };
     }
   );
 
@@ -4778,254 +4399,6 @@ export function registerIpcHandlers(
     }
   );
 
-  const DEFAULT_IMESSAGE_AGENT_SETTINGS: ImessageAgentSettings = {
-    meetingPrepEnabled: true,
-    followUpsEnabled: true,
-    afterMeetingAnnouncementsEnabled: true,
-    quietHoursEnabled: false,
-    quietHoursStart: "18:00",
-    quietHoursEnd: "08:00",
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone ?? null,
-    tone: "funny",
-  };
-
-  const isRecord = (value: unknown): value is Record<string, unknown> =>
-    typeof value === "object" && value !== null && !Array.isArray(value);
-
-  const pick = (record: Record<string, unknown>, keys: string[]): unknown => {
-    for (const key of keys) {
-      if (record[key] !== undefined) return record[key];
-    }
-    return undefined;
-  };
-
-  const normalizeString = (
-    value: unknown,
-    fallback: string | null = null
-  ): string | null =>
-    typeof value === "string" && value.trim().length > 0 ? value : fallback;
-
-  const normalizeBoolean = (value: unknown, fallback: boolean): boolean =>
-    typeof value === "boolean" ? value : fallback;
-
-  const normalizeNumber = (value: unknown): number | null =>
-    typeof value === "number" && Number.isFinite(value) ? value : null;
-
-  const normalizeImessageTone = (value: unknown): ImessageAgentTone =>
-    typeof value === "string" &&
-    (IMESSAGE_AGENT_TONES as readonly string[]).includes(value)
-      ? (value as ImessageAgentTone)
-      : DEFAULT_IMESSAGE_AGENT_SETTINGS.tone;
-
-  const normalizeImessageAgentSettings = (
-    value: unknown
-  ): ImessageAgentSettings => {
-    const record = isRecord(value) ? value : {};
-    const quietHours = isRecord(pick(record, ["quietHours", "quiet_hours"]))
-      ? (pick(record, ["quietHours", "quiet_hours"]) as Record<string, unknown>)
-      : {};
-
-    return {
-      meetingPrepEnabled: normalizeBoolean(
-        pick(record, [
-          "meetingPrepEnabled",
-          "meetingPrep",
-          "meeting_prep_enabled",
-          "meeting_prep",
-        ]),
-        DEFAULT_IMESSAGE_AGENT_SETTINGS.meetingPrepEnabled
-      ),
-      followUpsEnabled: normalizeBoolean(
-        pick(record, [
-          "followUpsEnabled",
-          "followUps",
-          "follow_ups_enabled",
-          "follow_ups",
-        ]),
-        DEFAULT_IMESSAGE_AGENT_SETTINGS.followUpsEnabled
-      ),
-      afterMeetingAnnouncementsEnabled: normalizeBoolean(
-        pick(record, [
-          "afterMeetingAnnouncementsEnabled",
-          "afterMeetingAnnouncements",
-          "after_meeting_announcements_enabled",
-          "after_meeting_announcements",
-        ]),
-        DEFAULT_IMESSAGE_AGENT_SETTINGS.afterMeetingAnnouncementsEnabled
-      ),
-      quietHoursEnabled: normalizeBoolean(
-        pick(record, ["quietHoursEnabled", "quiet_hours_enabled"]) ??
-          pick(quietHours, ["enabled"]),
-        DEFAULT_IMESSAGE_AGENT_SETTINGS.quietHoursEnabled
-      ),
-      quietHoursStart:
-        normalizeString(
-          pick(record, ["quietHoursStart", "quiet_hours_start"]) ??
-            pick(quietHours, ["start"]),
-          DEFAULT_IMESSAGE_AGENT_SETTINGS.quietHoursStart
-        ) ?? DEFAULT_IMESSAGE_AGENT_SETTINGS.quietHoursStart,
-      quietHoursEnd:
-        normalizeString(
-          pick(record, ["quietHoursEnd", "quiet_hours_end"]) ??
-            pick(quietHours, ["end"]),
-          DEFAULT_IMESSAGE_AGENT_SETTINGS.quietHoursEnd
-        ) ?? DEFAULT_IMESSAGE_AGENT_SETTINGS.quietHoursEnd,
-      timezone: normalizeString(
-        pick(record, ["timezone", "quietHoursTimezone"]) ??
-          pick(quietHours, ["timezone"]),
-        DEFAULT_IMESSAGE_AGENT_SETTINGS.timezone
-      ),
-      tone: normalizeImessageTone(pick(record, ["tone", "messageTone"])),
-    };
-  };
-
-  const normalizeImessagePendingSetup = (
-    value: unknown
-  ): PendingImessageSetup | null => {
-    if (!isRecord(value)) return null;
-    const code = normalizeString(
-      pick(value, ["code", "setupCode", "verificationCode"])
-    );
-    if (!code) return null;
-    return {
-      code,
-      setupPhoneNumber: normalizeString(
-        pick(value, [
-          "setupPhoneNumber",
-          "setup_phone_number",
-          "phoneNumber",
-          "phone_number",
-        ])
-      ),
-      setupUrl: normalizeString(pick(value, ["setupUrl", "setup_url"])),
-      expiresAt: normalizeString(pick(value, ["expiresAt", "expires_at"])),
-    };
-  };
-
-  const normalizeImessageAgentStatus = (
-    value: unknown
-  ): ImessageAgentStatus => {
-    const record = isRecord(value) ? value : {};
-    const rawStatus = normalizeString(pick(record, ["status", "state"]));
-    const connected = normalizeBoolean(
-      pick(record, ["connected", "isConnected", "verified", "isVerified"]),
-      rawStatus === "active" || rawStatus === "connected"
-    );
-    const enabled = normalizeBoolean(
-      pick(record, ["enabled", "isEnabled"]),
-      connected || rawStatus === "pending_setup" || rawStatus === "pending"
-    );
-    const status: ImessageAgentStatus["status"] =
-      rawStatus === "active" || rawStatus === "connected"
-        ? "active"
-        : rawStatus === "pending_setup" || rawStatus === "pending"
-          ? "pending_setup"
-          : rawStatus === "error"
-            ? "error"
-            : rawStatus === "disabled"
-              ? "disabled"
-              : connected
-                ? "active"
-                : enabled
-                  ? "pending_setup"
-                  : "disabled";
-    const settingsSource =
-      pick(record, ["settings", "preferences", "config"]) ?? {};
-
-    return {
-      connected,
-      enabled,
-      status,
-      phoneNumber: normalizeString(
-        pick(record, ["phoneNumber", "phone_number"])
-      ),
-      appleIdEmail: normalizeString(
-        pick(record, ["appleIdEmail", "apple_id_email", "appleId"])
-      ),
-      deviceName: normalizeString(pick(record, ["deviceName", "device_name"])),
-      lastSeenAt: normalizeString(
-        pick(record, ["lastSeenAt", "last_seen_at", "lastValidatedAt"])
-      ),
-      verifiedAt: normalizeString(
-        pick(record, ["verifiedAt", "verified_at", "connectedAt"])
-      ),
-      settings: normalizeImessageAgentSettings(settingsSource),
-      pendingSetup: normalizeImessagePendingSetup(
-        pick(record, ["pendingSetup", "pending_setup", "setupCode"])
-      ),
-      error: normalizeString(
-        pick(record, ["error", "lastError", "last_error"])
-      ),
-    };
-  };
-
-  const disconnectedImessageAgentStatus = (): ImessageAgentStatus =>
-    normalizeImessageAgentStatus({
-      connected: false,
-      enabled: false,
-      status: "disabled",
-      settings: DEFAULT_IMESSAGE_AGENT_SETTINGS,
-    });
-
-  const normalizeImessageSetupResult = (
-    value: unknown
-  ): ImessageAgentSetupResult => {
-    const record = isRecord(value) ? value : {};
-    const setupRecord = isRecord(pick(record, ["setupCode", "setup_code"]))
-      ? (pick(record, ["setupCode", "setup_code"]) as Record<string, unknown>)
-      : record;
-    const code =
-      normalizeString(
-        pick(setupRecord, ["code", "setupCode", "verificationCode"])
-      ) ?? undefined;
-
-    return {
-      success: normalizeBoolean(pick(record, ["success"]), Boolean(code)),
-      code,
-      expiresAt: normalizeString(
-        pick(setupRecord, ["expiresAt", "expires_at"])
-      ),
-      expiresInSeconds: normalizeNumber(
-        pick(setupRecord, ["expiresInSeconds", "expiresIn", "expires_in"])
-      ),
-      instructions: normalizeString(
-        pick(setupRecord, ["instructions", "instruction"])
-      ),
-      setupPhoneNumber: normalizeString(
-        pick(setupRecord, [
-          "setupPhoneNumber",
-          "setup_phone_number",
-          "phoneNumber",
-          "phone_number",
-        ])
-      ),
-      setupUrl: normalizeString(pick(setupRecord, ["setupUrl", "setup_url"])),
-      verificationId: normalizeString(
-        pick(setupRecord, ["verificationId", "verification_id", "id"])
-      ),
-      error:
-        normalizeString(pick(record, ["error", "message"])) ??
-        (code ? undefined : "No setup code received"),
-    };
-  };
-
-  const getImessageAgentStatus = async (): Promise<ImessageAgentStatus> => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    ensureOnlineOrThrow("IMESSAGE_STATUS");
-
-    try {
-      return await requestImessageAgentStatus({
-        serverUrl,
-        fetchImpl: fetchWithAuthRetry,
-        normalizeStatus: normalizeImessageAgentStatus,
-        parseError: parseApiError,
-      });
-    } catch (error) {
-      console.error("[iMessage] Error fetching status:", error);
-      throw error;
-    }
-  };
-
   // ============================================
   // Linear Integration handlers
   // ============================================
@@ -5043,13 +4416,6 @@ export function registerIpcHandlers(
         calendly: normalizeBookingProviderStatus(null),
         calcom: normalizeBookingProviderStatus(null),
         linear: DISCONNECTED_LINEAR_STATUS,
-        slack: {
-          connected: false,
-          workspaceName: null as string | null,
-          workspaceId: null as string | null,
-          installedAt: null as string | null,
-        },
-        imessage: disconnectedImessageAgentStatus(),
         vercel: {
           connected: false,
           accountName: null as string | null,
@@ -5114,8 +4480,6 @@ export function registerIpcHandlers(
           googleResult,
           outlookResult,
           mcpConnectorsResult,
-          slackResult,
-          imessageResult,
           vercelResult,
           posthogResult,
           githubResult,
@@ -5123,14 +4487,12 @@ export function registerIpcHandlers(
           caldavResult,
           calendlyResult,
           calcomResult,
-        // net.fetch shares one warm connection; 12 Node fetches each opened their own.
+        // net.fetch shares one warm connection; 10 Node fetches each opened their own.
         ] = await Promise.allSettled([
           net.fetch(`${serverUrl}/api/google-oauth/status`, { headers }),
           net.fetch(`${serverUrl}/api/microsoft-oauth/status`, { headers }),
           // Linear is a per-user MCP connector; its entry says "connected".
           net.fetch(`${serverUrl}/api/mcp-connectors`, { headers }),
-          net.fetch(`${serverUrl}/api/slack/status`, { headers }),
-          net.fetch(`${serverUrl}/api/imessage/status`, { headers }),
           net.fetch(`${serverUrl}/api/vercel/status`, { headers }),
           net.fetch(`${serverUrl}/api/posthog/status`, { headers }),
           net.fetch(`${serverUrl}/api/github/status`, { headers }),
@@ -5146,8 +4508,6 @@ export function registerIpcHandlers(
         let calendly = { ...disconnectedStatus.calendly };
         let calcom = { ...disconnectedStatus.calcom };
         let linear = disconnectedStatus.linear;
-        const slack = { ...disconnectedStatus.slack };
-        let imessage = { ...disconnectedStatus.imessage };
         const vercel = { ...disconnectedStatus.vercel };
         const github = { ...disconnectedStatus.github };
         const posthog = { ...disconnectedStatus.posthog };
@@ -5192,27 +4552,6 @@ export function registerIpcHandlers(
             connectors?: unknown;
           };
           linear = linearStatusFromMcpConnectors(mcpConnectorsData.connectors);
-        }
-
-
-        if (slackResult.status === "fulfilled" && slackResult.value.ok) {
-          const slackData = (await slackResult.value.json()) as {
-            connected: boolean;
-            workspaceName?: string;
-            workspaceId?: string;
-            installedAt?: string;
-          };
-          slack.connected = slackData.connected ?? false;
-          slack.workspaceName = slackData.workspaceName ?? null;
-          slack.workspaceId = slackData.workspaceId ?? null;
-          slack.installedAt = slackData.installedAt ?? null;
-        }
-
-
-        if (imessageResult.status === "fulfilled" && imessageResult.value.ok) {
-          imessage = normalizeImessageAgentStatus(
-            await imessageResult.value.json()
-          );
         }
 
         if (vercelResult.status === "fulfilled" && vercelResult.value.ok) {
@@ -5288,8 +4627,6 @@ export function registerIpcHandlers(
           calendly,
           calcom,
           linear,
-          slack,
-          imessage,
           vercel,
           github,
           posthog,
@@ -5298,149 +4635,6 @@ export function registerIpcHandlers(
       } catch (error) {
         console.error("[Integrations] Error fetching all statuses:", error);
         return disconnectedStatus;
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.IMESSAGE_STATUS, () =>
-    getImessageAgentStatus()
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.IMESSAGE_SETUP_CODE,
-    async (): Promise<ImessageAgentSetupResult> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        throw new Error("Not authenticated");
-      }
-
-      if (isOffline()) {
-        warnOffline("IMESSAGE_SETUP_CODE");
-        throw new Error("Offline");
-      }
-
-      try {
-        const response = await fetch(`${serverUrl}/api/imessage/setup-code`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        });
-
-        if (!response.ok) {
-          return {
-            success: false,
-            error: await parseApiError(response),
-          };
-        }
-
-        return normalizeImessageSetupResult(await response.json());
-      } catch (error) {
-        console.error("[iMessage] Error creating setup code:", error);
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.IMESSAGE_SETTINGS_UPDATE,
-    async (
-      _,
-      updates: UpdateImessageAgentSettingsInput
-    ): Promise<ImessageAgentSettings> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        throw new Error("Not authenticated");
-      }
-
-      if (isOffline()) {
-        warnOffline("IMESSAGE_SETTINGS_UPDATE");
-        throw new Error("Offline");
-      }
-
-      const response = await fetch(`${serverUrl}/api/imessage/settings`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-        body: JSON.stringify(updates),
-      });
-
-      if (!response.ok) {
-        throw new Error(await parseApiError(response));
-      }
-
-      const data = await response.json().catch(() => null);
-      if (!data) {
-        return (await getImessageAgentStatus()).settings;
-      }
-
-      if (isRecord(data) && isRecord(data.settings)) {
-        return normalizeImessageAgentSettings(data.settings);
-      }
-
-      if (isRecord(data) && isRecord(data.status)) {
-        return normalizeImessageAgentStatus(data.status).settings;
-      }
-
-      return normalizeImessageAgentSettings(data);
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.IMESSAGE_DISABLE,
-    async (): Promise<{ success: boolean; error?: string }> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("IMESSAGE_DISABLE");
-        return { success: false, error: "Offline" };
-      }
-
-      try {
-        const response = await fetch(`${serverUrl}/api/imessage/disable`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        });
-
-        if (!response.ok) {
-          return { success: false, error: await parseApiError(response) };
-        }
-
-        const data = (await response.json().catch(() => null)) as {
-          success?: boolean;
-          error?: string;
-          message?: string;
-        } | null;
-        if (data?.success === false) {
-          return {
-            success: false,
-            error: data.error ?? data.message ?? "Failed to disable iMessage",
-          };
-        }
-
-        return { success: true };
-      } catch (error) {
-        console.error("[iMessage] Error disabling agent:", error);
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        };
       }
     }
   );
@@ -6644,74 +5838,6 @@ export function registerIpcHandlers(
     }
   );
 
-  // ============================================
-  // Slack Integration handlers
-  // ============================================
-
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SLACK_STATUS, async () => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
-
-    if (!tokens?.accessToken) {
-      return {
-        connected: false,
-        workspaceName: null,
-        workspaceId: null,
-        installedAt: null,
-      };
-    }
-
-    if (isOffline()) {
-      warnOffline("SLACK_STATUS");
-      return {
-        connected: false,
-        workspaceName: null,
-        workspaceId: null,
-        installedAt: null,
-      };
-    }
-
-    try {
-      // Gateway proxies to communication-service
-      const response = await fetch(`${serverUrl}/api/slack/status`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
-
-      if (!response.ok) {
-        return {
-          connected: false,
-          workspaceName: null,
-          workspaceId: null,
-          installedAt: null,
-        };
-      }
-
-      const data = (await response.json()) as {
-        connected: boolean;
-        workspaceName?: string;
-        workspaceId?: string;
-        installedAt?: string;
-      };
-
-      return {
-        connected: data.connected ?? false,
-        workspaceName: data.workspaceName ?? null,
-        workspaceId: data.workspaceId ?? null,
-        installedAt: data.installedAt ?? null,
-      };
-    } catch (error) {
-      console.error("[Slack] Error fetching status:", error);
-      return {
-        connected: false,
-        workspaceName: null,
-        workspaceId: null,
-        installedAt: null,
-      };
-    }
-  });
-
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.NOTION_STATUS, async () => {
     const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
@@ -6860,205 +5986,6 @@ export function registerIpcHandlers(
       } catch (error) {
         console.error("[Notion] Error disconnecting:", error);
         return { success: false };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SLACK_CONNECT, async () => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
-
-    if (!tokens?.accessToken) {
-      throw new Error("Not authenticated");
-    }
-
-    if (isOffline()) {
-      warnOffline("SLACK_CONNECT");
-      throw new Error("Offline");
-    }
-
-    try {
-      // Get OAuth install URL from gateway (which routes to communication-service)
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 30_000);
-      const response = await fetch(`${serverUrl}/api/slack/oauth/install-url`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        const message = await readIntegrationApiError(
-          response,
-          "Slack connection failed"
-        );
-        console.error("[Slack] OAuth error:", message);
-        throw new Error(message);
-      }
-
-      const data = (await response.json()) as { url: string };
-
-      if (!data.url) {
-        throw new Error("No OAuth URL received");
-      }
-
-      // Open browser for OAuth
-      if (!(await safeOpenExternal(data.url))) {
-        throw new Error("Blocked unsafe OAuth URL");
-      }
-
-      // Poll for connection status (user completing OAuth in browser)
-      const slackStatus = await pollIntegrationStatus({
-        maxAttempts: 120, // 2 minutes timeout
-        fetchStatus: createJsonStatusFetcher<{
-          connected?: boolean;
-          workspaceName?: string;
-        }>(`${serverUrl}/api/slack/status`, tokens.accessToken),
-        isConnected: (s) => !!s.connected,
-      });
-
-      if (slackStatus) {
-        console.log("[Slack] OAuth completed successfully");
-
-        // Notify renderer
-        const mainWindow = BrowserWindow.getAllWindows()[0];
-        if (mainWindow) {
-          mainWindow.webContents.send(IPC_CHANNELS.SLACK_CALLBACK, {
-            success: true,
-            workspaceName: slackStatus.workspaceName,
-          });
-        }
-
-        return { success: true, workspaceName: slackStatus.workspaceName };
-      }
-
-      throw new Error("Connection timed out");
-    } catch (error) {
-      console.error("[Slack] Error during OAuth:", error);
-      if (error instanceof Error && error.name === "AbortError") {
-        throw new Error("Request timed out");
-      }
-      throw error instanceof Error ? error : new Error("Unknown error");
-    }
-  });
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SLACK_DISCONNECT,
-    async () => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false };
-      }
-
-      if (isOffline()) {
-        warnOffline("SLACK_DISCONNECT");
-        return { success: false };
-      }
-
-      try {
-        const response = await fetch(`${serverUrl}/api/slack/disconnect`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        });
-
-        return { success: response.ok };
-      } catch (error) {
-        console.error("[Slack] Error disconnecting:", error);
-        return { success: false };
-      }
-    }
-  );
-
-  // ============================================
-  // Slack Participant Matching handlers
-  // ============================================
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SLACK_MATCH_PARTICIPANTS,
-    async (
-      _,
-      meetingId: string,
-      participantEmails: string[]
-    ): Promise<{
-      success: boolean;
-      matches?: Array<{
-        participantEmail: string;
-        participantName: string;
-        slackUserId: string | null;
-        slackUserName: string | null;
-        slackAvatarUrl: string | null;
-        matchConfidence: "high" | "medium" | "low" | "none";
-      }>;
-      error?: string;
-    }> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("SLACK_MATCH_PARTICIPANTS");
-        return { success: false, error: "Offline" };
-      }
-
-      try {
-        console.info("[Slack] Matching participants for meeting", {
-          meetingId,
-          participantEmailCount: participantEmails.length,
-        });
-
-        const response = await fetch(
-          `${serverUrl}/api/slack/match-participants`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-            body: JSON.stringify({ meetingId, participantEmails }),
-          }
-        );
-
-        if (!response.ok) {
-          const errorData = (await response.json()) as { message?: string };
-          console.error("[Slack] Match participants request failed", {
-            meetingId,
-            participantEmailCount: participantEmails.length,
-            status: response.status,
-            message: errorData.message ?? null,
-          });
-          return {
-            success: false,
-            error: errorData.message ?? `Error: ${response.status}`,
-          };
-        }
-
-        const data = (await response.json()) as {
-          matches: Array<{
-            participantEmail: string;
-            participantName: string;
-            slackUserId: string | null;
-            slackUserName: string | null;
-            slackAvatarUrl: string | null;
-            matchConfidence: "high" | "medium" | "low" | "none";
-          }>;
-        };
-
-        return { success: true, matches: data.matches };
-      } catch (error) {
-        console.error("[Slack] Error matching participants:", error);
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        };
       }
     }
   );
@@ -8435,105 +7362,6 @@ export function registerIpcHandlers(
   // ============================================
   // Meeting Share handlers
   // ============================================
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.MEETING_SHARE_TO_SLACK,
-    async (
-      _,
-      input:
-        | string
-        | {
-            meetingId: string;
-            recipientType: "user" | "channel";
-            recipientId: string;
-            messageOverride?: string;
-            source?: "manual" | "proactive";
-          }
-    ): Promise<{
-      success: boolean;
-      messageId?: string;
-      errorCode?: string;
-      errorMessage?: string;
-    }> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return {
-          success: false,
-          errorCode: "NOT_AUTHENTICATED",
-          errorMessage: "Not authenticated",
-        };
-      }
-
-      if (isOffline()) {
-        warnOffline("MEETING_SHARE_TO_SLACK");
-        return {
-          success: false,
-          errorCode: "OFFLINE",
-          errorMessage: "Offline",
-        };
-      }
-
-      const payload =
-        typeof input === "string"
-          ? {
-              meetingId: input,
-              recipientType: "channel" as const,
-              recipientId: "default",
-              source: "manual" as const,
-            }
-          : input;
-
-      try {
-        const response = await fetch(`${serverUrl}/api/slack/share-meeting`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-          body: JSON.stringify(payload),
-        });
-
-        if (!response.ok) {
-          const parsed = (await response.json().catch(() => ({}))) as {
-            errorCode?: string;
-            message?: string;
-            error?: { message?: string };
-          };
-          return {
-            success: false,
-            errorCode: parsed.errorCode ?? `HTTP_${response.status}`,
-            errorMessage:
-              parsed.error?.message ??
-              parsed.message ??
-              "Failed to share meeting to Slack",
-          };
-        }
-
-        const data = (await response.json().catch(() => ({}))) as {
-          success?: boolean;
-          messageId?: string;
-          errorCode?: string;
-          errorMessage?: string;
-        };
-        return {
-          success: data.success !== false,
-          messageId: data.messageId,
-          errorCode: data.errorCode,
-          errorMessage: data.errorMessage,
-        };
-      } catch (error) {
-        console.error("[MeetingShare] Error sharing to Slack:", error);
-        return {
-          success: false,
-          errorCode: "NETWORK_ERROR",
-          errorMessage:
-            error instanceof Error ? error.message : "Unknown network error",
-        };
-      }
-    }
-  );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MEETING_SHARE_RECAP_EMAIL,

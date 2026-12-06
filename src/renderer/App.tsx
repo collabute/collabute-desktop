@@ -323,7 +323,7 @@ export function App() {
   const [chatScheduleId, setChatScheduleId] = useState<string | null>(null);
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(globalSearchQuery); // Defer search query for non-critical updates
-  // Latest meeting share-ready payload for prefilled Slack share UX.
+  // Latest meeting share-ready payload, used to prefill the recap share drawer.
   const [sharePayload, setSharePayload] =
     useState<MeetingShareReadyPayload | null>(null);
   const [settingsTab, setSettingsTab] = useState<SettingsTabId>("profile");

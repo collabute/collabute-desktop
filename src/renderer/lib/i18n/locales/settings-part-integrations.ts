@@ -142,10 +142,6 @@ export default defineTranslations({
       ar: "شغّل جلسات Devin باستخدام مفتاح API الخاص بـ service user. تُحتسب التكلفة على حسابك في Devin.",
     },
   Communication: { fa: "ارتباطات", ar: "التواصل" },
-  "Share meeting outcomes with your team": {
-    fa: "نتیجهٔ جلسه‌ها را با تیمتان به اشتراک بگذارید",
-    ar: "شارك نتائج الاجتماعات مع فريقك",
-  },
   Analytics: { fa: "تحلیل‌ها", ar: "التحليلات" },
   "Dashboards, insights, and analytics for AI chat": {
     fa: "داشبوردها، بینش‌ها و تحلیل‌ها برای گفت‌وگو با هوش مصنوعی",
@@ -266,8 +262,8 @@ export default defineTranslations({
       fa: "اتصال {provider} تمام نشد. اتصال اینترنت خود را بررسی کنید و دوباره امتحان کنید.",
       ar: "تعذّر إكمال ربط {provider}. تحقق من اتصالك وحاول مرة أخرى.",
     },
-  "Connect Slack, Linear, Notion and more with the {plan} plan.": {
-    fa: "با طرح {plan}، Slack، Linear، Notion و بیشتر را وصل کنید.",
-    ar: "اربط Slack وLinear وNotion وغيرها مع خطة {plan}.",
+  "Connect Linear, Notion and more with the {plan} plan.": {
+    fa: "با طرح {plan}، Linear، Notion و بیشتر را وصل کنید.",
+    ar: "اربط Linear وNotion وغيرها مع خطة {plan}.",
   },
 });

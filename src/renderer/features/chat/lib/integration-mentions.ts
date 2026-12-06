@@ -73,12 +73,7 @@ const INTEGRATION_CONFIG: Record<
     iconSrc: "/linear-icon.png",
     keywords: ["linear", "tasks", "issues"],
   },
-  slack: {
-    provider: "slack",
-    label: "Slack",
-    iconSrc: "/slack-logo.png",
-    keywords: ["slack", "messages", "channels"],
-  },
+
   vercel: {
     provider: "vercel",
     label: "Vercel",
@@ -146,10 +141,6 @@ export function buildConnectedIntegrationMentionOptions(
 
   if (snapshot.linear?.connected) {
     options.push(withSubtitle("linear", snapshot.linear.accountLabel));
-  }
-
-  if (snapshot.slack?.connected) {
-    options.push(withSubtitle("slack", snapshot.slack.workspaceName));
   }
 
   if (snapshot.vercel?.connected) {

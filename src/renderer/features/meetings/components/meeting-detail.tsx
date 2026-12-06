@@ -91,7 +91,6 @@ import {
   useCreateMeetingInternalShares,
   useRevokeMeetingInternalShare,
   useMeetingConnections,
-  useSlackParticipantMatch,
   useTeamMembers,
   useMeetingTrail,
   useRecordMeetingShare,
@@ -117,7 +116,6 @@ import type {
   MeetingInternalShareEntry,
   MeetingShareReadyPayload,
   MeetingTrailMessageStep,
-  SlackShareToRecipientInput,
 } from "@shared/types";
 import { createDefaultMeetingViewerAccess } from "@shared/types";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
@@ -142,9 +140,8 @@ import {
   toToolCallPart,
 } from "@renderer/features/chat/lib/chat-tool-parts";
 import {
-  buildFallbackSlackRecipients,
-  buildSlackShareParticipantCandidates,
-} from "./slack-share-participants";
+  buildRecapAttendees,
+} from "./recap-attendees";
 import {
   patchArtifactsByPendingId,
   runChatConfirmation,
@@ -388,34 +385,10 @@ export const MeetingDetail = memo(
       };
     }, []);
 
-    const meetingForSlackShare = meeting?.id === meetingId ? meeting : null;
-    const slackShareParticipantCandidates = useMemo(
-      () => buildSlackShareParticipantCandidates(meetingForSlackShare),
-      [meetingForSlackShare]
+    const recapAttendees = useMemo(
+      () => buildRecapAttendees(meeting?.id === meetingId ? meeting : null),
+      [meeting, meetingId]
     );
-    const participantEmails = useMemo(
-      () =>
-        slackShareParticipantCandidates.map(
-          (candidate) => candidate.participantEmail
-        ),
-      [slackShareParticipantCandidates]
-    );
-
-    // Fetch Slack matches for participants
-    const { data: slackMatches = [], error: slackParticipantMatchError } =
-      useSlackParticipantMatch(
-        meetingId,
-        participantEmails,
-        meetingForSlackShare?.status === "COMPLETED" &&
-          participantEmails.length > 0
-      );
-    const slackShareRecipients = useMemo(() => {
-      if (slackMatches.length > 0) {
-        return slackMatches;
-      }
-
-      return buildFallbackSlackRecipients(slackShareParticipantCandidates);
-    }, [slackMatches, slackShareParticipantCandidates]);
 
     const participantPreview = useMemo<MeetingParticipantPreview[]>(() => {
       const merged = new Map<string, MeetingParticipantPreview>();
@@ -450,16 +423,6 @@ export const MeetingDetail = memo(
         }
       };
 
-      // Preferred source in detail: Slack match avatars.
-      for (const match of slackMatches) {
-        push({
-          email: match.participantEmail,
-          displayName: match.participantName,
-          avatarUrl: match.slackAvatarUrl,
-          avatarSource: match.slackAvatarUrl ? "google" : "fallback",
-        });
-      }
-
       for (const participant of meeting?.participants ?? []) {
         push({
           email: participant.email,
@@ -479,7 +442,7 @@ export const MeetingDetail = memo(
       }
 
       return Array.from(merged.values());
-    }, [slackMatches, meeting?.participants, meeting?.participantsPreview]);
+    }, [meeting?.participants, meeting?.participantsPreview]);
 
     const connections = useMemo<MeetingConnection[]>(() => {
       if (!meetingConnections?.nodes?.length) {
@@ -1721,56 +1684,6 @@ export const MeetingDetail = memo(
         ? shareReadyPayload.formattedMessage
         : undefined;
 
-    // Share to Slack with recipient
-    const handleShare = useCallback(
-      async (input: {
-        recipientType: SlackShareToRecipientInput["recipientType"];
-        recipientId: string;
-        messageOverride?: string;
-      }) => {
-        try {
-          const result = await window.collabute.meetingShare.shareToSlack({
-            meetingId,
-            recipientType: input.recipientType,
-            recipientId: input.recipientId,
-            messageOverride: input.messageOverride,
-            source: "manual",
-          });
-          if (!result.success) {
-            throw new Error(
-              result.errorMessage ?? t("Failed to share meeting to Slack")
-            );
-          }
-          trackEvent("Meeting_Shared", {
-            meetingId,
-            meetingName: meeting?.title,
-            recipientId: input.recipientId,
-            recipientType: input.recipientType,
-            method: "share_card",
-          });
-        } catch (error) {
-          console.error("[MeetingDetail] Error sharing:", error);
-          throw error;
-        }
-      },
-      [meetingId, meeting?.title]
-    );
-
-    // Send the edited recap as one Slack DM
-    const handleSendRecapToSlack = useCallback(
-      async (input: { slackUserId: string; message: string }) => {
-        await handleShare({
-          recipientType: "user",
-          recipientId: input.slackUserId,
-          messageOverride: input.message,
-        });
-        void queryClient.invalidateQueries({
-          queryKey: meetingTrailKeys.detail(meetingId),
-        });
-      },
-      [handleShare, queryClient, meetingId]
-    );
-
     // Send the recap in the Collabute email template (gateway, reply-to: you)
     const handleSendRecapEmail = useCallback(
       async (input: {
@@ -2215,7 +2128,7 @@ export const MeetingDetail = memo(
                     <div className="mb-3 rounded-lg border border-accent/30 bg-accent/10 px-3 py-2.5">
                       <div className="flex items-center justify-between gap-3">
                         <p className="text-xs text-foreground">
-                          {t("Recap draft is ready. Share it now to Slack.")}
+                          {t("Recap draft is ready. Share it now.")}
                         </p>
                         <button
                           type="button"
@@ -2326,10 +2239,7 @@ export const MeetingDetail = memo(
                                 brief: displayBrief,
                                 prefilledMessage: prefilledShareMessage,
                               })}
-                              attendees={slackShareRecipients}
-                              attendeeMatchError={
-                                slackParticipantMatchError?.message ?? null
-                              }
+                              attendees={recapAttendees}
                               currentUserEmail={currentUser?.email ?? null}
                               currentUserName={currentUser?.name ?? null}
                               organizationMembers={eligibleOrgMembers}
@@ -2343,7 +2253,6 @@ export const MeetingDetail = memo(
                                 isCreatingInternalShares ||
                                 isRevokingInternalShare
                               }
-                              onSendSlack={handleSendRecapToSlack}
                               onSendEmail={handleSendRecapEmail}
                               onOpenGmailDraft={handleSendRecapByEmail}
                               onShareWithMembers={handleCreateDirectShares}

@@ -207,7 +207,6 @@ const SNAPSHOT_KEY: Partial<Record<string, keyof IntegrationsStatusSnapshot>> =
     calendly: "calendly",
     calcom: "calcom",
     linear: "linear",
-    slack: "slack",
     vercel: "vercel",
     github: "github",
     posthog: "posthog",

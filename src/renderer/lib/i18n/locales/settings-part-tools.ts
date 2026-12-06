@@ -523,10 +523,10 @@ export default defineTranslations({
     ar: "العوائق المهمة المكتشفة في الاجتماعات وأعمال المتابعة.",
   },
   Connectors: { fa: "اتصال‌ها", ar: "الموصلات" },
-  "Connections and disconnections for Slack, Teams, Google, Microsoft, and Notion.":
+  "Connections and disconnections for Google, Microsoft, Linear, and Notion.":
     {
-      fa: "وصل و قطع شدن Slack، Teams، Google، Microsoft و Notion.",
-      ar: "عمليات الربط والفصل لـ Slack وTeams وGoogle وMicrosoft وNotion.",
+      fa: "وصل و قطع شدن Google، Microsoft، Linear و Notion.",
+      ar: "عمليات الربط والفصل لـ Google وMicrosoft وLinear وNotion.",
     },
   "Messages from agents": { fa: "پیام‌های عامل‌ها", ar: "رسائل من الوكلاء" },
   "Notes Flow and your coding agents send you.": {

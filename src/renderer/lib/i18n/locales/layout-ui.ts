@@ -346,9 +346,9 @@ export default defineTranslations({
   },
   "Meeting Actions": { fa: "اقدام‌های جلسه", ar: "إجراءات الاجتماع" },
   "Show full transcript": { fa: "نمایش کامل رونوشت", ar: "عرض النص الكامل" },
-  "Share meeting to Slack": {
-    fa: "اشتراک جلسه در Slack",
-    ar: "مشاركة الاجتماع على Slack",
+  "Share meeting": {
+    fa: "اشتراک جلسه",
+    ar: "مشاركة الاجتماع",
   },
   "Regenerate AI summary": {
     fa: "تولید دوباره خلاصه هوش مصنوعی",

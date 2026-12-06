@@ -120,13 +120,6 @@ import type {
   HomeChatHistoryResponse,
   HomeChatSessionMessagesResponse,
   HomeChatSyncMessage,
-  TaskChatMessage,
-  TaskChatRequest,
-  TaskChatStreamEvent,
-  TaskAIInsightResponse,
-  TaskListChatMessage,
-  TaskListChatRequest,
-  TaskListChatStreamEvent,
   AudioDevice,
   IntegrationProvider,
   IntegrationStatus,
@@ -213,16 +206,8 @@ import type {
   PosthogProjectOption,
   NotionIntegrationStatus,
   NotionConnectResult,
-  SlackIntegrationStatus,
-  SlackConnectResult,
-  SlackShareToRecipientInput,
-  SlackShareToRecipientResult,
   MeetingRecapEmailInput,
   MeetingRecapEmailResult,
-  ImessageAgentStatus,
-  ImessageAgentSettings,
-  ImessageAgentSetupResult,
-  UpdateImessageAgentSettingsInput,
   MeetingShareReadyPayload,
   ShareLinkInfo,
   MeetingInternalShareEntry,
@@ -235,10 +220,6 @@ import type {
   DailyBriefingResponse,
   MorningBriefingResponse,
   ProactiveDeckResponse,
-  BlockerEscalationPrepareRequest,
-  BlockerEscalationPrepareResponse,
-  BlockerEscalationSlackDraftRequest,
-  BlockerEscalationSlackDraftResponse,
   ReferralInfo,
   ReferralGiftState,
   ReferralHistoryItem,
@@ -1178,92 +1159,6 @@ const collabuteAPI = {
       refreshReason?: "calendar_check" | "manual";
     }): Promise<ProactiveDeckResponse | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.PROACTIVE_DECK_GET, options),
-  },
-
-  blockerEscalation: {
-    prepare: (
-      body: BlockerEscalationPrepareRequest
-    ): Promise<BlockerEscalationPrepareResponse> =>
-      ipcRenderer.invoke(IPC_CHANNELS.BLOCKER_ESCALATION_PREPARE, body),
-
-    createSlackDraft: (payload: {
-      sessionId: string;
-      body: BlockerEscalationSlackDraftRequest;
-    }): Promise<BlockerEscalationSlackDraftResponse> =>
-      ipcRenderer.invoke(IPC_CHANNELS.BLOCKER_ESCALATION_SLACK_DRAFT, payload),
-  },
-
-  taskChat: {
-    getInsight: (
-      taskId: string,
-      providerType: string
-    ): Promise<TaskAIInsightResponse> =>
-      ipcRenderer.invoke(IPC_CHANNELS.TASK_CHAT_INSIGHT, taskId, providerType),
-
-    getMessages: (taskId: string): Promise<TaskChatMessage[]> =>
-      ipcRenderer.invoke(IPC_CHANNELS.TASK_CHAT_MESSAGES, taskId),
-
-    sendMessage: (
-      request: TaskChatRequest,
-      sessionId?: string
-    ): Promise<{ success: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.TASK_CHAT_SEND, request, sessionId),
-
-    onStream: (
-      callback: (event: TaskChatStreamEvent) => void
-    ): UnsubscribeFn => {
-      const handler = (
-        _: Electron.IpcRendererEvent,
-        event: TaskChatStreamEvent
-      ) => callback(event);
-      ipcRenderer.on(IPC_CHANNELS.TASK_CHAT_STREAM, handler);
-      return () =>
-        ipcRenderer.removeListener(IPC_CHANNELS.TASK_CHAT_STREAM, handler);
-    },
-
-    confirmAction: (payload: {
-      pendingId: string;
-      confirmed: boolean;
-      modifications?: Record<string, unknown>;
-    }): Promise<{
-      success: boolean;
-      result?: Record<string, unknown>;
-      error?: string;
-    }> => ipcRenderer.invoke(IPC_CHANNELS.TASK_CHAT_CONFIRM_ACTION, payload),
-  },
-
-  taskListChat: {
-    getMessages: (): Promise<TaskListChatMessage[]> =>
-      ipcRenderer.invoke(IPC_CHANNELS.TASK_LIST_CHAT_MESSAGES),
-
-    sendMessage: (
-      request: TaskListChatRequest,
-      sessionId?: string
-    ): Promise<{ success: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.TASK_LIST_CHAT_SEND, request, sessionId),
-
-    onStream: (
-      callback: (event: TaskListChatStreamEvent) => void
-    ): UnsubscribeFn => {
-      const handler = (
-        _: Electron.IpcRendererEvent,
-        event: TaskListChatStreamEvent
-      ) => callback(event);
-      ipcRenderer.on(IPC_CHANNELS.TASK_LIST_CHAT_STREAM, handler);
-      return () =>
-        ipcRenderer.removeListener(IPC_CHANNELS.TASK_LIST_CHAT_STREAM, handler);
-    },
-
-    confirmAction: (payload: {
-      pendingId: string;
-      confirmed: boolean;
-      modifications?: Record<string, unknown>;
-    }): Promise<{
-      success: boolean;
-      result?: Record<string, unknown>;
-      error?: string;
-    }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.TASK_LIST_CHAT_CONFIRM_ACTION, payload),
   },
 
   tray: {
@@ -2385,71 +2280,6 @@ const collabuteAPI = {
     },
   },
 
-  slack: {
-    getStatus: (): Promise<SlackIntegrationStatus> =>
-      ipcRenderer.invoke(IPC_CHANNELS.SLACK_STATUS),
-
-    connect: (): Promise<SlackConnectResult> =>
-      ipcRenderer.invoke(IPC_CHANNELS.SLACK_CONNECT),
-
-    disconnect: (): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.SLACK_DISCONNECT),
-
-    onCallback: (
-      callback: (result: {
-        success: boolean;
-        workspaceName?: string;
-        error?: string;
-      }) => void
-    ): UnsubscribeFn => {
-      const handler = (
-        _: Electron.IpcRendererEvent,
-        result: { success: boolean; workspaceName?: string; error?: string }
-      ) => callback(result);
-      ipcRenderer.on(IPC_CHANNELS.SLACK_CALLBACK, handler);
-      return () =>
-        ipcRenderer.removeListener(IPC_CHANNELS.SLACK_CALLBACK, handler);
-    },
-
-    // Participant matching
-    matchParticipants: (
-      meetingId: string,
-      participantEmails: string[]
-    ): Promise<{
-      success: boolean;
-      matches?: Array<{
-        participantEmail: string;
-        participantName: string;
-        slackUserId: string | null;
-        slackUserName: string | null;
-        slackAvatarUrl: string | null;
-        matchConfidence: "high" | "medium" | "low" | "none";
-      }>;
-      error?: string;
-    }> =>
-      ipcRenderer.invoke(
-        IPC_CHANNELS.SLACK_MATCH_PARTICIPANTS,
-        meetingId,
-        participantEmails
-      ),
-  },
-
-  imessage: {
-    getStatus: (): Promise<ImessageAgentStatus> =>
-      ipcRenderer.invoke(IPC_CHANNELS.IMESSAGE_STATUS),
-
-    createSetupCode: (): Promise<ImessageAgentSetupResult> =>
-      ipcRenderer.invoke(IPC_CHANNELS.IMESSAGE_SETUP_CODE),
-
-    updateSettings: (
-      updates: UpdateImessageAgentSettingsInput
-    ): Promise<ImessageAgentSettings> =>
-      ipcRenderer.invoke(IPC_CHANNELS.IMESSAGE_SETTINGS_UPDATE, updates),
-
-    disable: (): Promise<{ success: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.IMESSAGE_DISABLE),
-  },
-
   shell: {
     openExternal: (url: string): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.SHELL_OPEN_EXTERNAL, url),
@@ -2735,10 +2565,6 @@ const collabuteAPI = {
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.MEETING_SHARE_READY, handler);
     },
-    shareToSlack: (
-      input: string | SlackShareToRecipientInput
-    ): Promise<SlackShareToRecipientResult> =>
-      ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_TO_SLACK, input),
     sendRecapEmail: (
       input: MeetingRecapEmailInput
     ): Promise<MeetingRecapEmailResult> =>

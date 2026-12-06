@@ -179,9 +179,9 @@ export default defineTranslations({
     fa: "متن کامل جلسه را نشانم بده",
     ar: "اعرض لي النص الكامل",
   },
-  "Share this meeting to Slack": {
-    fa: "این جلسه را در Slack به اشتراک بگذار",
-    ar: "شارك هذا الاجتماع على Slack",
+  "Share this meeting": {
+    fa: "این جلسه را به اشتراک بگذار",
+    ar: "شارك هذا الاجتماع",
   },
   "Regenerate the meeting summary": {
     fa: "خلاصهٔ جلسه را دوباره بساز",
