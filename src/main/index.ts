@@ -162,7 +162,6 @@ import {
   safeOpenExternal,
 } from "./utils/safe-open-external";
 import {
-  parseIntegrationOAuthCompletion,
   parseMcpConnectorOAuthCompletion,
   redactDeepLinkForLog,
   type McpConnectorOAuthCompletion,
@@ -3347,17 +3346,6 @@ class CollabuteApp {
           this.mcpClaimGate.run(
             () => void this.completeMcpConnectorOAuth(mcpCompletion)
           );
-          return;
-        }
-
-        const integrationCompletion = parseIntegrationOAuthCompletion(parsed);
-        if (integrationCompletion && this.mainWindow) {
-          this.mainWindow.webContents.send(IPC_CHANNELS.SLACK_CALLBACK, {
-            success: integrationCompletion.success,
-            error: integrationCompletion.error,
-          });
-          this.mainWindow.show();
-          this.mainWindow.focus();
           return;
         }
 

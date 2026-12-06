@@ -122,6 +122,7 @@ import type {
   CreateFolderRequest,
   UpdateFolderRequest,
   FolderContextMenuAction,
+  ChatContextMenuAction,
   FolderItem,
   FolderItemType,
   GetFolderItemsResponse,
@@ -139,13 +140,6 @@ import type {
   DetectedActionDispatchResponse,
   LiveCueViewState,
   DetectedActionStatus,
-  TaskAIInsightResponse,
-  TaskChatMessage,
-  TaskChatRequest,
-  TaskChatStreamEvent,
-  TaskListChatMessage,
-  TaskListChatRequest,
-  TaskListChatStreamEvent,
   IntegrationsStatusSnapshot,
   VercelIntegrationStatus,
   McpConnectorStatus,
@@ -174,16 +168,8 @@ import type {
   PosthogProjectOption,
   NotionIntegrationStatus,
   NotionConnectResult,
-  SlackIntegrationStatus,
-  SlackConnectResult,
-  SlackShareToRecipientInput,
-  SlackShareToRecipientResult,
   MeetingRecapEmailInput,
   MeetingRecapEmailResult,
-  ImessageAgentStatus,
-  ImessageAgentSettings,
-  ImessageAgentSetupResult,
-  UpdateImessageAgentSettingsInput,
   MeetingShareReadyPayload,
   ShareLinkInfo,
   MeetingInternalShareEntry,
@@ -198,10 +184,6 @@ import type {
   DailyBriefingResponse,
   MorningBriefingResponse,
   ProactiveDeckResponse,
-  BlockerEscalationPrepareRequest,
-  BlockerEscalationPrepareResponse,
-  BlockerEscalationSlackDraftRequest,
-  BlockerEscalationSlackDraftResponse,
   OrgSettings,
   ActivityLogEntry,
   IntegrationSettings,
@@ -534,50 +516,12 @@ export interface CollabuteAPI {
     /** Deletes the chat and everything the agent learned from it. */
     deleteHomeSession: (sessionId: string) => Promise<void>;
     renameHomeSession: (sessionId: string, title: string) => Promise<void>;
+    /** Opens the native right-click menu for a sidebar chat, at the cursor. */
+    showContextMenu: (options: {
+      canRename: boolean;
+    }) => Promise<ChatContextMenuAction>;
     /** Deletes the user's conversation in a meeting's chat tab. */
     deleteMeetingChat: (meetingId: string) => Promise<void>;
-  };
-
-  taskChat: {
-    getInsight: (
-      taskId: string,
-      providerType: string
-    ) => Promise<TaskAIInsightResponse>;
-    getMessages: (taskId: string) => Promise<TaskChatMessage[]>;
-    sendMessage: (
-      request: TaskChatRequest,
-      sessionId?: string
-    ) => Promise<{ success: boolean; error?: string }>;
-    onStream: (callback: (event: TaskChatStreamEvent) => void) => UnsubscribeFn;
-    confirmAction: (payload: {
-      pendingId: string;
-      confirmed: boolean;
-      modifications?: Record<string, unknown>;
-    }) => Promise<{
-      success: boolean;
-      result?: Record<string, unknown>;
-      error?: string;
-    }>;
-  };
-
-  taskListChat: {
-    getMessages: () => Promise<TaskListChatMessage[]>;
-    sendMessage: (
-      request: TaskListChatRequest,
-      sessionId?: string
-    ) => Promise<{ success: boolean; error?: string }>;
-    onStream: (
-      callback: (event: TaskListChatStreamEvent) => void
-    ) => UnsubscribeFn;
-    confirmAction: (payload: {
-      pendingId: string;
-      confirmed: boolean;
-      modifications?: Record<string, unknown>;
-    }) => Promise<{
-      success: boolean;
-      result?: Record<string, unknown>;
-      error?: string;
-    }>;
   };
 
   morningBriefing: {
@@ -592,16 +536,6 @@ export interface CollabuteAPI {
     get: (options?: {
       refreshReason?: "calendar_check" | "manual";
     }) => Promise<ProactiveDeckResponse | null>;
-  };
-
-  blockerEscalation: {
-    prepare: (
-      body: BlockerEscalationPrepareRequest
-    ) => Promise<BlockerEscalationPrepareResponse>;
-    createSlackDraft: (payload: {
-      sessionId: string;
-      body: BlockerEscalationSlackDraftRequest;
-    }) => Promise<BlockerEscalationSlackDraftResponse>;
   };
 
   tray: {
@@ -1309,9 +1243,6 @@ export interface CollabuteAPI {
     onShareReady: (
       callback: (payload: MeetingShareReadyPayload) => void
     ) => UnsubscribeFn;
-    shareToSlack: (
-      input: string | SlackShareToRecipientInput
-    ) => Promise<SlackShareToRecipientResult>;
     sendRecapEmail: (
       input: MeetingRecapEmailInput
     ) => Promise<MeetingRecapEmailResult>;
@@ -1408,39 +1339,6 @@ export interface CollabuteAPI {
       message: string,
       context?: Record<string, unknown>
     ) => Promise<{ success: boolean }>;
-  };
-
-  slack: {
-    getStatus: () => Promise<SlackIntegrationStatus>;
-    connect: () => Promise<SlackConnectResult>;
-    disconnect: () => Promise<{ success: boolean }>;
-    onCallback: (
-      callback: (result: SlackConnectResult) => void
-    ) => UnsubscribeFn;
-    matchParticipants: (
-      meetingId: string,
-      participantEmails: string[]
-    ) => Promise<{
-      success: boolean;
-      matches?: Array<{
-        participantEmail: string;
-        participantName: string;
-        slackUserId: string | null;
-        slackUserName: string | null;
-        slackAvatarUrl: string | null;
-        matchConfidence: "high" | "medium" | "low" | "none";
-      }>;
-      error?: string;
-    }>;
-  };
-
-  imessage: {
-    getStatus: () => Promise<ImessageAgentStatus>;
-    createSetupCode: () => Promise<ImessageAgentSetupResult>;
-    updateSettings: (
-      updates: UpdateImessageAgentSettingsInput
-    ) => Promise<ImessageAgentSettings>;
-    disable: () => Promise<{ success: boolean; error?: string }>;
   };
 }
 

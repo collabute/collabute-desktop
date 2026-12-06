@@ -1,7 +1,7 @@
 /**
  * The recap text a person edits in the share drawer, and how it is shaped
- * for each destination. People edit one neutral draft (light markdown);
- * Slack gets mrkdwn and email gets plain text.
+ * for email. People edit one neutral draft (light markdown); the Gmail
+ * fallback gets plain text.
  */
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -49,23 +49,6 @@ export function stripLeadingTitle(draft: string, title: string): string {
     .trim();
   if (first.toLowerCase() !== title.trim().toLowerCase()) return draft;
   return lines.slice(1).join("\n").replace(/^\s+/, "");
-}
-
-/** Light markdown → Slack mrkdwn: `## H` and `**b**` become `*H*` / `*b*`. */
-export function toSlackMessage(draft: string, link?: string | null): string {
-  const body = draft
-    .split("\n")
-    .map((line) => {
-      const heading = /^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
-      if (heading) return `*${heading[1].replace(/\*\*/g, "")}*`;
-      return line
-        .replace(/^(\s*)[-*]\s+\[ \]\s+/, "$1☐ ")
-        .replace(/^(\s*)[-*]\s+\[[xX]\]\s+/, "$1☑ ")
-        .replace(/\*\*(.+?)\*\*/g, "*$1*");
-    })
-    .join("\n")
-    .trim();
-  return link ? `${body}\n\n<${link}|Open the full meeting notes>` : body;
 }
 
 /** Light markdown or Slack mrkdwn → plain text for an email body. */

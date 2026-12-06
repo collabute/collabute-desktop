@@ -100,7 +100,7 @@ export function SettingsView({
   }, [activeTab]);
 
   return (
-    <div className="ui-page-enter flex min-w-0 flex-col h-full bg-background">
+    <div className="flex min-w-0 flex-col h-full bg-background">
       {/* Content */}
       <div
         className="flex-1 overflow-y-auto"

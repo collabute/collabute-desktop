@@ -52,7 +52,7 @@ export function MainContentHeader({
     // window's left edge, where the macOS traffic lights are drawn
     // (titleBarStyle hiddenInset). The padding is physical on purpose: the
     // traffic lights never move with the reading direction.
-    <header className="sidebar-glass h-11 shrink-0 flex items-center rtl:pl-[80px]">
+    <header className="sidebar-glass h-11 shrink-0 flex items-center select-none rtl:pl-[80px]">
       {/* Start - page title + icon (or drag region) */}
       <div className="flex-1 flex items-center h-full drag-region px-2 gap-2 min-w-0">
         {onBack && (
@@ -103,7 +103,7 @@ export function MainContentHeader({
                 fallbackSeconds={recording?.elapsedSeconds ?? 0}
               />
             </span>
-            <div className="relative group/tooltip" style={{ zIndex: 1000 }}>
+            <div className="relative">
               <button
                 type="button"
                 onClick={onStopRecording}
@@ -113,12 +113,6 @@ export function MainContentHeader({
               >
                 <HugeiconsIcon icon={StopIcon} size={12} />
               </button>
-              <span
-                className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-micro font-medium text-popover-foreground bg-popover border border-border rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity"
-                style={{ zIndex: 1001 }}
-              >
-                {t("Stop recording")}
-              </span>
             </div>
           </div>
         )}

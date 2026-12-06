@@ -30,10 +30,10 @@ export default defineTranslations({
     fa: "روی «صحبت با Obvee» کلیک کنید.",
     ar: "انقر «تحدث إلى Obvee».",
   },
-  "Say it the way you’d ask a teammate. If it needs Slack or Linear, Obvee asks to connect them.":
+  "Say it the way you’d ask a teammate. If it needs Linear or your calendar, Obvee asks to connect them.":
     {
-      fa: "همان‌طور بگویید که از یک هم‌تیمی می‌خواهید. اگر به Slack یا Linear نیاز باشد، Obvee برای اتصالشان از شما می‌پرسد.",
-      ar: "قلها كما تطلبها من زميل في الفريق. إذا احتاج إلى Slack أو Linear، يطلب Obvee ربطهما.",
+      fa: "همان‌طور بگویید که از یک هم‌تیمی می‌خواهید. اگر به Linear یا تقویم‌تان نیاز باشد، Obvee برای اتصالشان از شما می‌پرسد.",
+      ar: "قلها كما تطلبها من زميل في الفريق. إذا احتاج إلى Linear أو تقويمك، يطلب Obvee ربطهما.",
     },
   "“{ask}”": {
     fa: "«{ask}»",
@@ -132,10 +132,6 @@ export default defineTranslations({
   "What was decided in my last meeting?": {
     fa: "در آخرین جلسه‌ام چه تصمیمی گرفته شد؟",
     ar: "ماذا تقرر في اجتماعي الأخير؟",
-  },
-  "What did I miss in Slack since yesterday?": {
-    fa: "از دیروز در Slack چه چیزهایی را از دست داده‌ام؟",
-    ar: "ماذا فاتني في Slack منذ الأمس؟",
   },
   "Prep me for my next meeting.": {
     fa: "مرا برای جلسه‌ی بعدی‌ام آماده کن.",

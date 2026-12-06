@@ -21,6 +21,7 @@ import {
   syncLanguageWithMain,
   t,
 } from "@renderer/lib/i18n";
+import { getRendererPlatform } from "@renderer/lib/platform";
 import "streamdown/styles.css";
 import "./fonts";
 import "./index.css";
@@ -43,6 +44,8 @@ if (isOverlayMode) {
 }
 
 document.documentElement.style.background = "transparent";
+// Platform-specific chrome in CSS, e.g. native overlay scrollbars on macOS.
+document.documentElement.dataset.platform = getRendererPlatform();
 document.body.style.background = "transparent";
 
 // Root error boundary: prevents black screen in packaged app when renderer throws

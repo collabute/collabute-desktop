@@ -216,7 +216,7 @@ export function useCommandExecutor(
                 meetingId: context.meetingId,
               });
             } else {
-              callbacks.onSendMessage?.(t("Share this meeting to Slack"));
+              callbacks.onSendMessage?.(t("Share this meeting"));
             }
             break;
           }

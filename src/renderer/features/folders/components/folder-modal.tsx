@@ -81,10 +81,12 @@ export function FolderModal({
       setIcon(folderIconOption(folder?.icon).key);
       setInstructions(folder?.instructions ?? "");
       setError(null);
-      setTimeout(() => {
+      // Next frame, once the input is mounted: a fixed 100ms delay dropped
+      // the first keystrokes.
+      requestAnimationFrame(() => {
         inputRef.current?.focus();
         inputRef.current?.select();
-      }, 100);
+      });
     }
   }, [isOpen, folder]);
 
@@ -244,7 +246,7 @@ export function FolderModal({
                       type="button"
                       onClick={() => setColor(c)}
                       className={`
-                      w-7 h-7 rounded-lg transition-all duration-150
+                      w-7 h-7 rounded-lg transition-[opacity,box-shadow] duration-100
                       ${color === c ? "ring-2 ring-offset-2 ring-offset-background ring-foreground/30" : "hover:opacity-90"}
                     `}
                       style={{ backgroundColor: folderDisplayColor(c) }}

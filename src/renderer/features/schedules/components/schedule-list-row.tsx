@@ -46,7 +46,7 @@ export function ScheduleListRow({
       }}
       className={cn(
         "group flex w-full items-center gap-3.5 border-b border-border px-4 py-3.5 last:border-b-0",
-        "cursor-pointer transition-colors duration-[var(--motion-fast)]",
+        "transition-colors duration-[var(--motion-fast)]",
         "hover:bg-foreground/[0.025] focus-visible:bg-foreground/[0.04] focus-visible:outline-none"
       )}
     >

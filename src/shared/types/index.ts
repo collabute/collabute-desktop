@@ -1236,7 +1236,6 @@ export type IntegrationMentionProvider =
   | "calendly"
   | "calcom"
   | "linear"
-  | "slack"
   | "vercel"
   | "github"
   | "posthog"
@@ -1437,61 +1436,6 @@ export interface TaskAIInsightResponse {
   suggestions: TaskAIInsightSuggestion[];
   stale: boolean;
 }
-
-export interface TaskChatRequest {
-  taskId: string;
-  message?: string;
-  conversationId?: string;
-  parts?: ChatMessagePart[];
-  providerType: TaskProviderType;
-  providerContext?: ChatProviderContext;
-  retrieval: RetrievalConfig;
-}
-
-export type TaskChatStreamEvent = ChatStreamEvent;
-
-export interface TaskChatMessage {
-  role: "user" | "assistant";
-  content: string;
-  createdAt: string;
-  /** Files this reply made; their content loads on demand. */
-  artifacts?: HomeChatGeneratedArtifactDisplayPart[];
-}
-
-export interface SuggestionContext {
-  suggestionId: string;
-  title: string;
-  description: string | null;
-  priority: NormalizedTaskPriority | null;
-  assigneeName: string | null;
-  triageTier: TriageTier | null;
-  dueDate: string | null;
-}
-
-export interface SuggestionSummary {
-  id: string;
-  title: string;
-  priority: NormalizedTaskPriority | null;
-  assigneeName: string | null;
-  triageTier: TriageTier | null;
-}
-
-export interface TaskListChatRequest {
-  message: string;
-  conversationId?: string;
-  parts?: ChatMessagePart[];
-  providerType: TaskProviderType;
-  providerContext?: ChatProviderContext;
-  retrieval: RetrievalConfig;
-  /** The specific suggestion being edited, if any */
-  suggestionContext?: SuggestionContext;
-  /** Summary of all pending suggestions for AI queue awareness */
-  suggestions?: SuggestionSummary[];
-}
-
-export type TaskListChatStreamEvent = ChatStreamEvent;
-
-export type TaskListChatMessage = TaskChatMessage;
 
 export const IPC_CHANNELS = {
   // Built-in browser for the chat agent
@@ -1713,10 +1657,9 @@ export const IPC_CHANNELS = {
   HOME_CHAT_SESSION_SYNC: "home-chat:session-sync",
   HOME_CHAT_SESSION_DELETE: "home-chat:session-delete",
   HOME_CHAT_SESSION_RENAME: "home-chat:session-rename",
+  CHAT_SHOW_CONTEXT_MENU: "chat:show-context-menu",
   MEETING_CHAT_DELETE: "meeting-chat:delete",
   PROACTIVE_DECK_GET: "proactive-deck:get",
-  BLOCKER_ESCALATION_PREPARE: "blocker-escalation:prepare",
-  BLOCKER_ESCALATION_SLACK_DRAFT: "blocker-escalation:slack-draft",
   DAILY_BRIEFING_GET: "daily-briefing:get",
   MORNING_BRIEFING_GET: "morning-briefing:get",
 
@@ -1870,19 +1813,6 @@ export const IPC_CHANNELS = {
   SCHEDULES_RUN_NOW: "schedules:run-now",
   SCHEDULES_CANCEL_RUN: "schedules:cancel-run",
 
-  // Task AI Chat (per-task)
-  TASK_CHAT_INSIGHT: "task-chat:insight",
-  TASK_CHAT_SEND: "task-chat:send",
-  TASK_CHAT_STREAM: "task-chat:stream",
-  TASK_CHAT_MESSAGES: "task-chat:messages",
-  TASK_CHAT_CONFIRM_ACTION: "task-chat:confirm-action",
-
-  // Task List AI Chat (task-list-level co-pilot)
-  TASK_LIST_CHAT_SEND: "task-list-chat:send",
-  TASK_LIST_CHAT_STREAM: "task-list-chat:stream",
-  TASK_LIST_CHAT_MESSAGES: "task-list-chat:messages",
-  TASK_LIST_CHAT_CONFIRM_ACTION: "task-list-chat:confirm-action",
-
   // Linear Integration
   LINEAR_IMAGE_PROXY: "linear:image-proxy",
 
@@ -1938,12 +1868,7 @@ export const IPC_CHANNELS = {
   NOTION_DISCONNECT: "notion:disconnect",
   NOTION_CALLBACK: "notion:callback",
 
-  // Slack Integration
-  SLACK_STATUS: "slack:status",
-  SLACK_CONNECT: "slack:connect",
-  SLACK_DISCONNECT: "slack:disconnect",
   INTEGRATIONS_ALL_STATUS: "integrations:all-status",
-  SLACK_CALLBACK: "slack:callback",
 
   // Smart action layer (meeting action map)
   MEETING_ACTIONS_LIST: "meeting-actions:list",
@@ -1952,15 +1877,6 @@ export const IPC_CHANNELS = {
   MEETING_ACTIONS_SET_STATUS: "meeting-actions:set-status",
   MEETING_TRAIL_GET: "meeting-trail:get",
   MEETING_TRAIL_RECORD_SHARE: "meeting-trail:record-share",
-
-  // Slack Participant Matching
-  SLACK_MATCH_PARTICIPANTS: "slack:match-participants",
-
-  // iMessage Agent
-  IMESSAGE_STATUS: "imessage:status",
-  IMESSAGE_SETUP_CODE: "imessage:setup-code",
-  IMESSAGE_SETTINGS_UPDATE: "imessage:settings:update",
-  IMESSAGE_DISABLE: "imessage:disable",
 
   // Shell
   SHELL_OPEN_EXTERNAL: "shell:open-external",
@@ -2034,7 +1950,6 @@ export const IPC_CHANNELS = {
 
   // Meeting Share (post-meeting auto-share)
   MEETING_SHARE_READY: "meeting:share-ready",
-  MEETING_SHARE_TO_SLACK: "meeting:share-to-slack",
   MEETING_SHARE_RECAP_EMAIL: "meeting:share-recap-email",
   MEETING_SHARE_DISMISS: "meeting:share-dismiss",
 
@@ -2298,7 +2213,6 @@ export interface ApiConfig {
 // Integration Types
 export type IntegrationProvider =
   | "google-calendar"
-  | "slack"
   | "linear"
   | "vercel"
   | "zoom"
@@ -2557,6 +2471,9 @@ export interface UpdateFolderRequest {
   pinned?: boolean;
   instructions?: string | null;
 }
+
+/** What the user picked in a sidebar chat's native right-click menu. */
+export type ChatContextMenuAction = "rename" | "delete" | "none";
 
 export type FolderContextMenuAction =
   | "edit"
@@ -3253,14 +3170,6 @@ export interface LinearIntegrationStatus {
   accountLabel: string | null;
 }
 
-// Slack Integration Status
-export interface SlackIntegrationStatus {
-  connected: boolean;
-  workspaceName: string | null;
-  workspaceId: string | null;
-  installedAt: string | null;
-}
-
 /**
  * A per-user remote MCP connector (Linear today, Slack next), as the gateway
  * returns it from GET /api/mcp-connectors. `status: "error"` means a stored
@@ -3590,57 +3499,6 @@ export interface PosthogMcpStatus {
   availableProjects: PosthogProjectOption[];
 }
 
-export const IMESSAGE_AGENT_TONES = ["funny", "balanced", "concise"] as const;
-
-export type ImessageAgentTone = (typeof IMESSAGE_AGENT_TONES)[number];
-
-export interface ImessageAgentSettings {
-  meetingPrepEnabled: boolean;
-  followUpsEnabled: boolean;
-  afterMeetingAnnouncementsEnabled: boolean;
-  quietHoursEnabled: boolean;
-  quietHoursStart: string;
-  quietHoursEnd: string;
-  timezone: string | null;
-  tone: ImessageAgentTone;
-}
-
-export type UpdateImessageAgentSettingsInput = Partial<ImessageAgentSettings>;
-
-/** Live (unexpired) setup code, when the backend exposes it on the status payload. */
-export interface PendingImessageSetup {
-  code: string;
-  setupPhoneNumber: string | null;
-  setupUrl: string | null;
-  expiresAt: string | null;
-}
-
-export interface ImessageAgentStatus {
-  connected: boolean;
-  enabled: boolean;
-  status: "disabled" | "pending_setup" | "active" | "error";
-  phoneNumber: string | null;
-  appleIdEmail: string | null;
-  deviceName: string | null;
-  lastSeenAt: string | null;
-  verifiedAt: string | null;
-  settings: ImessageAgentSettings;
-  pendingSetup?: PendingImessageSetup | null;
-  error: string | null;
-}
-
-export interface ImessageAgentSetupResult {
-  success: boolean;
-  code?: string;
-  expiresAt?: string | null;
-  expiresInSeconds?: number | null;
-  instructions?: string | null;
-  setupPhoneNumber?: string | null;
-  setupUrl?: string | null;
-  verificationId?: string | null;
-  error?: string;
-}
-
 export interface IntegrationsStatusSnapshot {
   google: GoogleCalendarStatus;
   outlook: OutlookCalendarStatus;
@@ -3648,8 +3506,6 @@ export interface IntegrationsStatusSnapshot {
   calendly: BookingProviderStatus;
   calcom: BookingProviderStatus;
   linear: LinearIntegrationStatus;
-  slack: SlackIntegrationStatus;
-  imessage: ImessageAgentStatus;
   vercel: VercelIntegrationStatus;
   github: McpProviderIntegrationStatus;
   posthog: PosthogMcpStatus;
@@ -3780,33 +3636,6 @@ export interface UpgradeRequestResult {
   notifiedAdmins: number;
 }
 
-export interface SlackWorkspaceInfo {
-  id: string;
-  name: string;
-  domain: string;
-}
-
-export interface SlackConnectResult {
-  success: boolean;
-  workspaceName?: string;
-  error?: string;
-}
-
-export interface SlackShareToRecipientInput {
-  meetingId: string;
-  recipientType: "user" | "channel";
-  recipientId: string;
-  messageOverride?: string;
-  source?: "manual" | "proactive";
-}
-
-export interface SlackShareToRecipientResult {
-  success: boolean;
-  messageId?: string;
-  errorCode?: string;
-  errorMessage?: string;
-}
-
 // Post-meeting share payload (from meeting-service WebSocket)
 export interface MeetingShareReadyPayload {
   meetingId: string;
@@ -3838,16 +3667,6 @@ export interface MeetingRecapEmailResult {
   failed?: string[];
   errorCode?: string;
   errorMessage?: string;
-}
-
-// Slack recipient match (from participant matching)
-export interface SlackRecipientMatch {
-  participantEmail: string;
-  participantName: string;
-  slackUserId: string | null;
-  slackUserName: string | null;
-  slackAvatarUrl: string | null;
-  matchConfidence: "high" | "medium" | "low" | "none";
 }
 
 // Share link (copyable URL)
@@ -4054,63 +3873,6 @@ export interface ProactiveProjectTaskContent {
   unassignedCount: number;
   unattendedCount: number;
   staleUnattendedCount: number;
-}
-
-export type BlockerEscalationIntegrationStatus = "connected" | "missing";
-
-export interface BlockerEscalationPrepareRequest {
-  blockerId: string;
-  projectId: string;
-  provider: "linear" | "jira";
-}
-
-export interface BlockerEscalationMeetingContext {
-  id: string;
-  title: string;
-  dateLabel?: string;
-  snippets: string[];
-}
-
-export interface BlockerEscalationTaskPreview {
-  type: "task_preview";
-  action: "create";
-  pendingId: string;
-  task: {
-    title: string;
-    description?: string;
-    priority?: string;
-    assigneeEmail?: string;
-    assigneeName?: string;
-    dueDate?: string;
-  };
-  requiresConfirmation: boolean;
-  error?: string;
-}
-
-export interface BlockerEscalationPrepareResponse {
-  sessionId: string;
-  integrations: {
-    taskProvider: BlockerEscalationIntegrationStatus;
-    slack: BlockerEscalationIntegrationStatus;
-  };
-  meetingContext?: BlockerEscalationMeetingContext;
-  taskPreview: BlockerEscalationTaskPreview;
-}
-
-export interface BlockerEscalationSlackDraftRequest {
-  ticketKey: string;
-  ticketUrl: string;
-  ticketTitle: string;
-  blockerTitle: string;
-  meetingTitle?: string;
-}
-
-export interface BlockerEscalationSlackDraftResponse {
-  slackSuggestionId: string;
-  recipientName: string;
-  recipientType: "user" | "channel";
-  message: string;
-  whySuggested?: string;
 }
 
 export interface ProactiveCalendarAttendee {

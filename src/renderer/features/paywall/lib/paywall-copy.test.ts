@@ -115,7 +115,7 @@ describe("PAYWALL_PLANS", () => {
     PAYWALL_PLANS.find((plan) => plan.tier === tier)?.features ?? [];
 
   it("names integrations the way the website does", () => {
-    expect(features("teams")).toContain("Slack & Linear");
+    expect(features("teams")).toContain("Linear");
     expect(features("teams")).toContain("Vercel");
     expect(features("teams").join(" ")).not.toContain("Sidekick");
   });

@@ -38,18 +38,18 @@ export default defineTranslations({
       fa: "هر چه Flow برایتان تایپ کرد، به‌علاوه واژه‌ها و نام‌هایی که باید درست بنویسد.",
       ar: "كل ما كتبه Flow لك، والكلمات والأسماء التي يجب أن يكتبها بشكل صحيح.",
     },
-  "Connect Slack, Linear,": {
-    fa: "Slack، Linear",
-    ar: "اربط Slack وLinear",
+  "Connect Linear": {
+    fa: "اتصال Linear",
+    ar: "اربط Linear",
   },
   "and your calendar.": {
     fa: "و تقویم‌تان را وصل کنید.",
     ar: "وتقويمك.",
   },
-  "Settings live here. Once they're connected, Obvee can post to Slack, file Linear tickets, and check your day.":
+  "Settings live here. Once they're connected, Obvee can file Linear tickets and check your day.":
     {
-      fa: "تنظیمات اینجاست. وقتی وصل شوند، Obvee می‌تواند در Slack پیام بگذارد، در Linear تیکت ثبت کند و برنامهٔ روزتان را ببیند.",
-      ar: "الإعدادات هنا. بعد ربطها يستطيع Obvee النشر في Slack وفتح تذاكر في Linear والاطلاع على يومك.",
+      fa: "تنظیمات اینجاست. وقتی وصل شوند، Obvee می‌تواند در Linear تیکت ثبت کند و برنامهٔ روزتان را ببیند.",
+      ar: "الإعدادات هنا. بعد ربطها يستطيع Obvee فتح تذاكر في Linear والاطلاع على يومك.",
     },
   "Connect your tools": { fa: "وصل کردن ابزارها", ar: "اربط أدواتك" },
 });

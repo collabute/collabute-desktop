@@ -31,7 +31,12 @@ Command.displayName = CommandPrimitive.displayName;
 
 const CommandDialog = ({ children, ...props }: DialogProps) => (
   <Dialog {...props}>
-    <DialogContent className="overflow-hidden p-0 gap-0 border-border bg-popover shadow-[var(--shadow-floating)] rounded-[var(--radius-dialog)] w-[480px] max-w-[90vw] h-[420px] !top-12 left-1/2 -translate-x-1/2 -translate-y-0 [&>button]:hidden">
+    {/* Keyboard-summoned and opened many times a day: no open/close
+        animation and no blur, like Spotlight. */}
+    <DialogContent
+      overlayClassName="ui-instant bg-black/20 backdrop-blur-none"
+      className="ui-instant overflow-hidden p-0 gap-0 border-border bg-popover shadow-[var(--shadow-floating)] rounded-[var(--radius-dialog)] w-[480px] max-w-[90vw] h-[420px] !top-12 left-1/2 -translate-x-1/2 -translate-y-0 [&>button]:hidden"
+    >
       <DialogTitle className="sr-only">{t("Search")}</DialogTitle>
       <DialogDescription className="sr-only">
         {t(
@@ -135,7 +140,6 @@ const CommandItem = React.forwardRef<
     ref={ref}
     className={cn(
       "relative flex cursor-default gap-2 select-none items-center overflow-hidden rounded-[var(--radius-control)] border border-transparent px-2.5 py-2.5 text-small outline-none",
-      "transition-[background-color,border-color,box-shadow] duration-150 ease-out",
       "hover:border-border/60 hover:bg-muted/60 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",
       "data-[selected=true]:border-border/60 data-[selected=true]:bg-muted data-[selected=true]:text-foreground data-[selected=true]:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",
       "data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50",

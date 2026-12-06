@@ -188,7 +188,7 @@ export const AVAILABLE_COMMANDS: Command[] = [
   {
     id: "share",
     name: "share",
-    description: t("Share meeting to Slack"),
+    description: t("Share meeting"),
     category: t("Meeting Actions"),
     context: ["meeting"],
   },

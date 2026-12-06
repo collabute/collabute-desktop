@@ -100,14 +100,6 @@ export {
 } from "@renderer/features/memory/hooks/use-org-memory";
 
 
-// Slack queries
-export {
-  slackKeys,
-  useSlackStatus,
-  useConnectSlack,
-  useDisconnectSlack,
-} from "@renderer/features/integrations/hooks/use-slack-queries";
-
 // Unified integrations status
 export {
   integrationsStatusKeys,
@@ -122,18 +114,6 @@ export {
   useConnectVercel,
   useDisconnectVercel,
 } from "@renderer/features/integrations/hooks/use-vercel-queries";
-
-// Slack participant matching
-export { useSlackParticipantMatch } from "@renderer/features/integrations/hooks/use-slack-participant-match";
-
-// iMessage Agent queries
-export {
-  imessageKeys,
-  useImessageStatus,
-  useCreateImessageSetupCode,
-  useUpdateImessageSettings,
-  useDisableImessage,
-} from "@renderer/features/integrations/hooks/use-imessage-queries";
 
 // PostHog analytics
 export { usePostHogPageview } from "./use-posthog-pageview";

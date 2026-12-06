@@ -117,7 +117,7 @@ export function MeetingLibraryRow({
       }}
       className={cn(
         MEETING_LIBRARY_GRID_CLASS,
-        "group relative cursor-pointer border-b border-border px-3 py-3 text-start outline-none transition-colors duration-[var(--motion-fast)] last:border-b-0 hover:bg-foreground/[0.025] focus-visible:bg-foreground/[0.04] focus-visible:ring-1 focus-visible:ring-ring/50",
+        "group relative border-b border-border px-3 py-3 text-start outline-none transition-colors duration-[var(--motion-fast)] last:border-b-0 hover:bg-foreground/[0.025] focus-visible:bg-foreground/[0.04] focus-visible:ring-1 focus-visible:ring-ring/50",
         highlighted &&
           "rounded-[14px] border-b-transparent bg-[linear-gradient(90deg,color-mix(in_srgb,var(--accent)_11%,transparent),transparent_70%)] hover:bg-[linear-gradient(90deg,color-mix(in_srgb,var(--accent)_15%,transparent),transparent_70%)] rtl:bg-[linear-gradient(270deg,color-mix(in_srgb,var(--accent)_11%,transparent),transparent_70%)] rtl:hover:bg-[linear-gradient(270deg,color-mix(in_srgb,var(--accent)_15%,transparent),transparent_70%)]"
       )}
@@ -180,7 +180,7 @@ export function MeetingLibraryRow({
               })}
               onClick={(event) => event.stopPropagation()}
               className={cn(
-                "flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-all hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/50 group-hover:opacity-100 group-focus-within:opacity-100",
+                "flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-[opacity,background-color,color] hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/50 group-hover:opacity-100 group-focus-within:opacity-100",
                 (actionsOpen || showFolderPicker) && "opacity-100"
               )}
             >

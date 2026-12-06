@@ -5,6 +5,7 @@ import {
   usesMacShortcuts,
 } from "@renderer/lib/ui/shortcuts";
 import { useMediaQuery } from "@renderer/hooks/use-media-query";
+import { markAppSettled } from "@renderer/lib/ui/app-settled";
 import { LoadingState } from "@renderer/components/ui/loading-state";
 import { DocumentCitationPreview } from "@renderer/features/documents/components/document-citation-preview";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
@@ -221,6 +222,17 @@ const DictationView = lazy(() =>
 
 type ActiveView = "home" | "activity" | "meetings" | "dictation" | "settings";
 
+// Suspense fallback for lazy screens. Module-level so App re-renders don't
+// remount it (which would restart its reveal delay), and hidden for the first
+// 200ms so a quick chunk load swaps straight to the screen.
+function LoadingFallback({ message = t("Opening…") }: { message?: string }) {
+  return (
+    <div className="ui-delayed-reveal mx-auto w-full max-w-4xl px-4 py-6 sm:px-6">
+      <LoadingState label={message} />
+    </div>
+  );
+}
+
 // The auth methods the bootstrap flow relies on. If the preload `collabute`
 // bridge is exposed only partially (e.g. a renderer/preload version skew where
 // a stale renderer bundle mounts against a newer preload, or vice versa), one
@@ -297,9 +309,29 @@ export function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [activeView, setActiveView] = useState<ActiveView>("home");
+  // The first screen after launch keeps its entrance; after that, pages swap
+  // instantly.
+  const launchViewRef = useRef(activeView);
+  useLayoutEffect(() => {
+    if (activeView !== launchViewRef.current) {
+      markAppSettled();
+    }
+  }, [activeView]);
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(
     null
   );
+  // Keep the Meetings list mounted under an open meeting only when the user
+  // opened it from the list, so Back returns to the same place. A meeting
+  // opened from elsewhere doesn't load the list behind it.
+  const [keepMeetingsList, setKeepMeetingsList] = useState(false);
+  useEffect(() => {
+    if (activeView !== "meetings") {
+      setKeepMeetingsList(false);
+    } else if (!selectedMeetingId) {
+      setKeepMeetingsList(true);
+    }
+  }, [activeView, selectedMeetingId]);
+
   const [upcomingMeetingContext, setUpcomingMeetingContext] =
     useState<UpcomingMeetingContext | null>(null);
   const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(
@@ -323,7 +355,7 @@ export function App() {
   const [chatScheduleId, setChatScheduleId] = useState<string | null>(null);
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(globalSearchQuery); // Defer search query for non-critical updates
-  // Latest meeting share-ready payload for prefilled Slack share UX.
+  // Latest meeting share-ready payload, used to prefill the recap share drawer.
   const [sharePayload, setSharePayload] =
     useState<MeetingShareReadyPayload | null>(null);
   const [settingsTab, setSettingsTab] = useState<SettingsTabId>("profile");
@@ -495,6 +527,21 @@ export function App() {
   // Prefetch MeetingDetail chunk so Start → transcript does not hit Suspense.
   useEffect(() => {
     void import("@renderer/features/meetings/components");
+  }, []);
+
+  // Load the other screens' chunks once the app is idle, so the first visit
+  // to each one swaps in at once instead of flashing the Suspense skeleton
+  // (and the first Inbox/Scheduled tab doesn't blank the Activity tab bar).
+  useEffect(() => {
+    const preload = () => {
+      void import("@renderer/features/settings/components");
+      void import("@renderer/features/inbox/components");
+      void import("@renderer/features/schedules/components");
+      void import("@renderer/features/activity/components/activity-view");
+      void import("@renderer/features/dictation/components/dictation-view");
+    };
+    const idleId = window.requestIdleCallback(preload, { timeout: 3000 });
+    return () => window.cancelIdleCallback(idleId);
   }, []);
 
   const hydrateRecordingState = useCallback(async () => {
@@ -1756,6 +1803,7 @@ export function App() {
   }, [isRestartingRecording, startRecordingIntent, stopRecordingIntent]);
 
   const handleNewChat = useCallback(async () => {
+    markAppSettled();
     await finalizeHomeChatSession();
     setActiveView("home");
     setSelectedFolder(null);
@@ -1847,7 +1895,8 @@ export function App() {
   const handleOpenMeetingChat = useCallback(
     async (meetingId: string) => {
       if (activeView === "home") {
-        await finalizeHomeChatSession();
+        // Save in the background (see handleViewChange); open the meeting now.
+        void finalizeHomeChatSession();
       }
       setSelectedFolder(null);
       setSelectedScheduleId(null);
@@ -1881,8 +1930,11 @@ export function App() {
   const handleViewChange = useCallback(
     async (view: ActiveView) => {
       if (activeView === "home" && view !== "home") {
-        await finalizeHomeChatSession();
-        invalidateHomeChatSessions();
+        // Switch right away, like a native app; the chat saves in the
+        // background. finalizeHomeChatSession snapshots the messages
+        // synchronously, and persistHomeChatSessionToServer won't re-point
+        // the active session if it was cleared meanwhile (e.g. chat deleted).
+        void finalizeHomeChatSession().then(invalidateHomeChatSessions);
       }
 
       setActiveView(view);
@@ -2235,15 +2287,6 @@ export function App() {
   }, [canGoBack, handleGlobalBack, selectedMeetingId]);
 
   // Loading fallback component for Suspense
-  const LoadingFallback = ({
-    message = t("Opening…"),
-  }: {
-    message?: string;
-  }) => (
-    <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6">
-      <LoadingState label={message} />
-    </div>
-  );
 
   const LiveMeetingSuspenseFallback = ({
     title,
@@ -2257,7 +2300,7 @@ export function App() {
     }
 
     return (
-      <div className="flex h-full flex-col motion-safe:animate-live-meeting-enter">
+      <div className="flex h-full flex-col">
         <div className="flex-1 overflow-hidden px-6 py-5">
           <div className="mx-auto w-full max-w-3xl">
             <header className="mb-6">
@@ -2774,75 +2817,93 @@ export function App() {
                       draftKey={activeHomeSessionId ?? "new"}
                     />
                   )}
-                  {activeView === "meetings" &&
-                    (selectedMeetingId ? (
-                      <Suspense
-                        fallback={
-                          <LiveMeetingSuspenseFallback
-                            title={
-                              isLiveRecordingForMeeting(
+                  {activeView === "meetings" && (
+                    // The list stays mounted (hidden) under an open meeting,
+                    // so Back returns to the same scroll position and filters
+                    // at once, like a native master-detail view.
+                    <div className="relative min-h-0 flex-1">
+                      {(!selectedMeetingId || keepMeetingsList) && (
+                        <div
+                          className={cn(
+                            "absolute inset-0 flex flex-col",
+                            selectedMeetingId && "invisible"
+                          )}
+                          aria-hidden={selectedMeetingId ? true : undefined}
+                        >
+                          <Suspense
+                            fallback={
+                              <LoadingFallback
+                                message={t("Loading your meetings…")}
+                              />
+                            }
+                          >
+                            <MeetingsViewMinimal
+                              onSelectMeeting={handleSelectMeeting}
+                              searchQuery={deferredSearchQuery}
+                              recordingStatus={recording?.status ?? "idle"}
+                              onStartRecording={() => startRecordingIntent()}
+                              onOpenLiveMeeting={() => {
+                                openCurrentMeeting();
+                              }}
+                              isActive={!selectedMeetingId}
+                            />
+                          </Suspense>
+                        </div>
+                      )}
+                      {selectedMeetingId && (
+                        <div className="absolute inset-0 flex flex-col">
+                          <Suspense
+                            fallback={
+                              <LiveMeetingSuspenseFallback
+                                title={
+                                  isLiveRecordingForMeeting(
+                                    recording,
+                                    selectedMeetingId
+                                  )
+                                    ? recording?.meetingName
+                                    : null
+                                }
+                                isLive={isLiveRecordingForMeeting(
+                                  recording,
+                                  selectedMeetingId
+                                )}
+                              />
+                            }
+                          >
+                            <MeetingDetail
+                              meetingId={selectedMeetingId}
+                              onDeleted={handleMeetingDeleted}
+                              upcomingContext={upcomingMeetingContext}
+                              transcriptFocus={pendingTranscriptFocus}
+                              onTranscriptFocusConsumed={
+                                handleTranscriptFocusConsumed
+                              }
+                              openChat={pendingMeetingChatOpen}
+                              onOpenChatConsumed={handleMeetingChatOpenConsumed}
+                              onViewMeeting={handleViewMeeting}
+                              isLiveRecording={isLiveRecordingForMeeting(
                                 recording,
                                 selectedMeetingId
-                              )
-                                ? recording?.meetingName
-                                : null
-                            }
-                            isLive={isLiveRecordingForMeeting(
-                              recording,
-                              selectedMeetingId
-                            )}
-                          />
-                        }
-                      >
-                        <MeetingDetail
-                          meetingId={selectedMeetingId}
-                          onDeleted={handleMeetingDeleted}
-                          upcomingContext={upcomingMeetingContext}
-                          transcriptFocus={pendingTranscriptFocus}
-                          onTranscriptFocusConsumed={
-                            handleTranscriptFocusConsumed
-                          }
-                          openChat={pendingMeetingChatOpen}
-                          onOpenChatConsumed={handleMeetingChatOpenConsumed}
-                          onViewMeeting={handleViewMeeting}
-                          isLiveRecording={isLiveRecordingForMeeting(
-                            recording,
-                            selectedMeetingId
-                          )}
-                          userName={user?.name}
-                          recording={recording}
-                          onStartRecording={startRecordingIntent}
-                          onStopRecording={stopRecordingIntent}
-                          onConnectIntegration={() => {
-                            setSettingsTab("integrations");
-                            setActiveView("settings");
-                          }}
-                          shareReadyPayload={
-                            sharePayload?.meetingId === selectedMeetingId
-                              ? sharePayload
-                              : null
-                          }
-                        />
-                      </Suspense>
-                    ) : (
-                      <Suspense
-                        fallback={
-                          <LoadingFallback
-                            message={t("Loading your meetings…")}
-                          />
-                        }
-                      >
-                        <MeetingsViewMinimal
-                          onSelectMeeting={handleSelectMeeting}
-                          searchQuery={deferredSearchQuery}
-                          recordingStatus={recording?.status ?? "idle"}
-                          onStartRecording={() => startRecordingIntent()}
-                          onOpenLiveMeeting={() => {
-                            openCurrentMeeting();
-                          }}
-                        />
-                      </Suspense>
-                    ))}
+                              )}
+                              userName={user?.name}
+                              recording={recording}
+                              onStartRecording={startRecordingIntent}
+                              onStopRecording={stopRecordingIntent}
+                              onConnectIntegration={() => {
+                                setSettingsTab("integrations");
+                                setActiveView("settings");
+                              }}
+                              shareReadyPayload={
+                                sharePayload?.meetingId === selectedMeetingId
+                                  ? sharePayload
+                                  : null
+                              }
+                            />
+                          </Suspense>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {activeView === "activity" && (
                     <Suspense
                       fallback={

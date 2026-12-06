@@ -1,51 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import {
-  parseIntegrationOAuthCompletion,
   parseMcpConnectorOAuthCompletion,
   redactDeepLinkForLog,
 } from "./integration-oauth-completion";
-
-describe("parseIntegrationOAuthCompletion", () => {
-  it("turns a Slack ownership conflict into actionable desktop copy", () => {
-    const result = parseIntegrationOAuthCompletion(
-      new URL(
-        "collabute://open?integration=slack&status=error&error=workspace_already_connected"
-      )
-    );
-
-    expect(result).toEqual({
-      provider: "slack",
-      success: false,
-      error:
-        "This Slack workspace is already connected to another Collabute workspace. Disconnect it there, then try again.",
-    });
-  });
-
-  it("recognizes a successful Slack completion", () => {
-    expect(
-      parseIntegrationOAuthCompletion(
-        new URL("collabute://open?integration=slack&status=connected")
-      )
-    ).toEqual({
-      provider: "slack",
-      success: true,
-      error: undefined,
-    });
-  });
-
-  it("ignores unrelated deep links", () => {
-    expect(
-      parseIntegrationOAuthCompletion(
-        new URL("collabute://open?integration=notion&status=success")
-      )
-    ).toBeNull();
-    expect(
-      parseIntegrationOAuthCompletion(
-        new URL("collabute://open?integration=mcp_linear&status=success")
-      )
-    ).toBeNull();
-  });
-});
 
 describe("parseMcpConnectorOAuthCompletion", () => {
   it("returns the provider and claim code of a pending completion", () => {

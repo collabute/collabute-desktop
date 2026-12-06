@@ -34,7 +34,7 @@ export function PageScrollLayout({
   return (
     <div
       className={cn(
-        "ui-page-enter flex h-full min-h-0 min-w-0 flex-col bg-background",
+        "flex h-full min-h-0 min-w-0 flex-col bg-background",
         className
       )}
     >

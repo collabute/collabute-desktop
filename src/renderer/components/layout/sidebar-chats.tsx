@@ -204,6 +204,7 @@ const RecentChatRow = memo(
     onRequestDelete: (item: ChatHistoryItem) => void;
   }) {
     const [menuOpen, setMenuOpen] = useState(false);
+    const [contextMenuOpen, setContextMenuOpen] = useState(false);
     const [renaming, setRenaming] = useState(false);
     const [renameFailed, setRenameFailed] = useState(false);
     const renameInputRef = useRef<HTMLInputElement>(null);
@@ -266,15 +267,35 @@ const RecentChatRow = memo(
       window.setTimeout(action, 0);
     };
 
+    // Right-click opens the native menu at the cursor, like Finder. The row
+    // stays highlighted while it's up.
+    const openContextMenu = async () => {
+      setContextMenuOpen(true);
+      try {
+        const action = await window.collabute.chat.showContextMenu({
+          canRename: item.kind === "home",
+        });
+        if (action === "rename") {
+          setRenameFailed(false);
+          setRenaming(true);
+        } else if (action === "delete") {
+          onRequestDelete(item);
+        }
+      } finally {
+        setContextMenuOpen(false);
+      }
+    };
+
     return (
       <div
         onContextMenu={(event) => {
           if (compact || renaming) return;
           event.preventDefault();
-          setMenuOpen(true);
+          void openContextMenu();
         }}
         className={cn(
           "group/chat relative flex h-[34px] shrink-0 items-center rounded-lg transition-colors hover:bg-sidebar-accent/60 focus-within:bg-sidebar-accent/60",
+          contextMenuOpen && "bg-sidebar-accent/60",
           active && "bg-sidebar-accent text-foreground"
         )}
       >
@@ -389,7 +410,7 @@ const RecentChatRow = memo(
                 side={isRtl() ? "left" : "right"}
                 sideOffset={6}
                 collisionPadding={8}
-                className="ui-popover z-50 w-48 max-w-[calc(100vw-1rem)] rounded-[var(--radius-panel)] border border-border bg-popover p-1 text-popover-foreground shadow-[var(--shadow-floating)]"
+                className="ui-popover ui-menu z-50 w-48 select-none max-w-[calc(100vw-1rem)] rounded-[var(--radius-panel)] border border-border bg-popover p-1 text-popover-foreground shadow-[var(--shadow-floating)]"
               >
                 {item.kind === "home" && (
                   <Menu.Item

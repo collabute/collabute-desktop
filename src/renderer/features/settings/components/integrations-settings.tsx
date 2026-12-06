@@ -1,6 +1,6 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Cancel01Icon, LinerIcon } from "@hugeicons/core-free-icons";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@renderer/lib/utils";
 import { getIntlLocale, t, translateServerLabel } from "@renderer/lib/i18n";
@@ -35,10 +35,6 @@ import {
   useDisconnectNotion,
 } from "@renderer/features/integrations/hooks/use-notion-queries";
 import {
-  useConnectSlack,
-  useDisconnectSlack,
-} from "@renderer/features/integrations/hooks/use-slack-queries";
-import {
   useConnectGithubMcp,
   useDisconnectGithubMcp,
   useConnectPosthogMcp,
@@ -65,7 +61,7 @@ import {
 import { useBillingEntitlement } from "@renderer/features/settings/hooks/use-billing-queries";
 import { Switch } from "@renderer/components/ui/switch";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
-import { INTEGRATION_EVENTS, SLACK_EVENTS } from "@renderer/lib/analytics/events";
+import { INTEGRATION_EVENTS } from "@renderer/lib/analytics/events";
 import { getBillingTierLabel, getDefaultPaidTier } from "@shared/lib/billing";
 import {
   CODING_AGENT_SETUP,
@@ -154,7 +150,6 @@ function IntegrationAccessControl({
   canConfigure,
 }: {
   integrationType:
-    | "slack"
     | "vercel"
     | "github"
     | "posthog"
@@ -204,7 +199,7 @@ function IntegrationAccessControl({
         {ORG_ROLES.map((role) => (
           <label
             key={role}
-            className="flex items-center gap-2 text-xs cursor-pointer"
+            className="flex items-center gap-2 text-xs"
           >
             <Switch
               checked={allowedRoles.includes(role)}
@@ -260,14 +255,12 @@ export function IntegrationsSettings({
     | "google"
     | "outlook"
     | "vercel"
-    | "slack"
     | "github"
     | "posthog"
     | "notion"
     | CodingAgentProvider;
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const slackOAuthErrorRef = useRef<string | null>(null);
   const [dialogFeedback, setDialogFeedback] = useState<{
     tone: "success" | "error";
     message: string;
@@ -390,12 +383,6 @@ export function IntegrationsSettings({
     expiresAt: null,
     installedAt: null,
   };
-  const slackStatusFromApi = integrationsStatus?.slack ?? {
-    connected: false,
-    workspaceName: null,
-    workspaceId: null,
-    installedAt: null,
-  };
   const githubStatusFromApi = integrationsStatus?.github ?? {
     connected: false,
     provider: "github" as const,
@@ -449,14 +436,6 @@ export function IntegrationsSettings({
         accountName: null,
       }
     : vercelStatusFromApi;
-  const slackStatus = optimisticallyDisconnected.slack
-    ? {
-        ...slackStatusFromApi,
-        connected: false,
-        workspaceName: null,
-        workspaceId: null,
-      }
-    : slackStatusFromApi;
   const posthogStatus = optimisticallyDisconnected.posthog
     ? {
         ...posthogStatusFromApi,
@@ -518,11 +497,6 @@ export function IntegrationsSettings({
   const disconnectVercel = useDisconnectVercel();
   const [isConnectingVercel, setIsConnectingVercel] = useState(false);
 
-  // Slack integration
-  const connectSlack = useConnectSlack();
-  const disconnectSlack = useDisconnectSlack();
-  const [isConnectingSlack, setIsConnectingSlack] = useState(false);
-
   const connectGithubMcp = useConnectGithubMcp();
   const disconnectGithubMcp = useDisconnectGithubMcp();
   const [isConnectingGithub, setIsConnectingGithub] = useState(false);
@@ -534,7 +508,7 @@ export function IntegrationsSettings({
   const disconnectNotion = useDisconnectNotion();
   const [isConnectingNotion, setIsConnectingNotion] = useState(false);
 
-  // Org integrations (Slack, Vercel, GitHub) — only admins/owners can connect/configure
+  // Org integrations (Vercel, GitHub) — only admins/owners can connect/configure
   const { data: permissions } = useMyPermissions();
   const canConnectOrgIntegrations =
     permissions?.role === "admin" || permissions?.role === "owner";
@@ -592,7 +566,6 @@ export function IntegrationsSettings({
     if (!googleStatusFromApi.connected) clearOptimisticDisconnect("google");
     if (!outlookStatusFromApi.connected) clearOptimisticDisconnect("outlook");
     if (!vercelStatusFromApi.connected) clearOptimisticDisconnect("vercel");
-    if (!slackStatusFromApi.connected) clearOptimisticDisconnect("slack");
     if (!githubStatusFromApi.connected) clearOptimisticDisconnect("github");
     if (!posthogStatusFromApi.connected) clearOptimisticDisconnect("posthog");
     if (!notionStatusFromApi.connected) clearOptimisticDisconnect("notion");
@@ -608,7 +581,6 @@ export function IntegrationsSettings({
     githubStatusFromApi.connected,
     notionStatusFromApi.connected,
     posthogStatusFromApi.connected,
-    slackStatusFromApi.connected,
     vercelStatusFromApi.connected,
     codingAgentStatusesFromApi,
   ]);
@@ -657,29 +629,6 @@ export function IntegrationsSettings({
         void invalidateIntegrationsStatus();
       }
     );
-
-    return () => {
-      unsubscribe();
-    };
-  }, [invalidateIntegrationsStatus]);
-
-  useEffect(() => {
-    const unsubscribe = window.collabute.slack.onCallback((result) => {
-      if (!result.success) {
-        const message =
-          result.error ??
-          t("{provider} could not be connected. Please try again.", {
-            provider: "Slack",
-          });
-        slackOAuthErrorRef.current = message;
-        setErrorMessage(message);
-      } else {
-        slackOAuthErrorRef.current = null;
-        setErrorMessage(null);
-      }
-      setIsConnectingSlack(false);
-      void invalidateIntegrationsStatus();
-    });
 
     return () => {
       unsubscribe();
@@ -993,50 +942,6 @@ export function IntegrationsSettings({
     });
   };
 
-  const handleConnectSlack = () => {
-    clearOptimisticDisconnect("slack");
-    slackOAuthErrorRef.current = null;
-    setErrorMessage(null);
-    trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
-      integrationType: "slack",
-    });
-    trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
-      integrationType: "slack",
-    });
-    setIsConnectingSlack(true);
-    connectSlack.mutate(undefined, {
-      onSuccess: () => {
-        void invalidateIntegrationsStatus();
-      },
-      onError: (err) => {
-        if (slackOAuthErrorRef.current) {
-          setErrorMessage(slackOAuthErrorRef.current);
-          return;
-        }
-        handleIntegrationError(
-          err,
-          t("Failed to connect {provider}", { provider: "Slack" }),
-          "slack-connect"
-        );
-      },
-      onSettled: () => setIsConnectingSlack(false),
-    });
-  };
-
-  const handleDisconnectSlack = () => {
-    startOptimisticDisconnect("slack");
-    trackEvent(SLACK_EVENTS.DISCONNECTED, {});
-    disconnectSlack.mutate(undefined, {
-      onSuccess: () => {
-        setManageDialog(null);
-        void invalidateIntegrationsStatus();
-      },
-      onError: () => {
-        clearOptimisticDisconnect("slack");
-      },
-    });
-  };
-
   const handleConnectPosthog = () => {
     clearOptimisticDisconnect("posthog");
     setErrorMessage(null);
@@ -1208,33 +1113,6 @@ export function IntegrationsSettings({
       return;
     }
     openCodingAgentDialog(provider, true);
-  };
-
-  const slackTileStatus = (): IntegrationTileStatus => {
-    if (isConnectingSlack || disconnectSlack.isPending) {
-      return pendingTileStatus(
-        isConnectingSlack,
-        disconnectSlack.isPending && Boolean(optimisticallyDisconnected.slack)
-      );
-    }
-    if (slackStatus.connected) return { kind: "connected" };
-    if (premiumIntegrationAccess === "loading") {
-      return { kind: "pending", action: "connect" };
-    }
-    if (premiumIntegrationAccess === "unavailable") {
-      return { kind: "disabled", reason: premiumUnavailableReason };
-    }
-    if (!canUsePremiumIntegrations) {
-      return {
-        kind: "disabled",
-        reason: premiumDisabledReason,
-        onUpgrade: openIntegrationPaywall,
-      };
-    }
-    if (!canConnectOrgIntegrations) {
-      return { kind: "disabled", reason: t("Ask your admin to connect") };
-    }
-    return { kind: "disconnected" };
   };
 
   const posthogTileStatus = (): IntegrationTileStatus => {
@@ -1451,22 +1329,6 @@ export function IntegrationsSettings({
         onManage: () => setManageDialog(provider),
         onReconnect: () => codingAgentTileRecover(provider),
       })),
-    },
-    {
-      id: "communication",
-      title: t("Communication"),
-      providers: [
-        {
-          id: "slack",
-          name: "Slack",
-          description: t("Share meeting outcomes with your team"),
-          subtitle: slackStatus.workspaceName ?? undefined,
-          logo: <IntegrationProviderLogo src="/slack-logo.png" alt="Slack" />,
-          status: slackTileStatus(),
-          onConnect: handleConnectSlack,
-          onManage: () => setManageDialog("slack"),
-        },
-      ],
     },
     {
       id: "analytics",
@@ -1807,41 +1669,6 @@ export function IntegrationsSettings({
           </IntegrationManageDialog>
         );
       }
-
-      case "slack":
-        return (
-          <IntegrationManageDialog
-            open
-            feedback={feedback}
-            onOpenChange={(open) => !open && setManageDialog(null)}
-            title="Slack"
-            logo={
-              <IntegrationProviderLogo
-                src="/slack-logo.png"
-                alt="Slack"
-                className="mb-0 mt-0 h-8 w-8"
-              />
-            }
-          >
-            <div className="space-y-4">
-              {slackStatus.workspaceName ? (
-                <p className="text-xs text-muted-foreground">
-                  {t("Workspace: {name}", { name: slackStatus.workspaceName })}
-                </p>
-              ) : null}
-              <IntegrationAccessControl
-                integrationType="slack"
-                isConnected={slackStatus.connected}
-                canConfigure={canConfigureOrgIntegrations}
-              />
-              {disconnectSection(
-                handleDisconnectSlack,
-                disconnectSlack.isPending,
-                !canConnectOrgIntegrations
-              )}
-            </div>
-          </IntegrationManageDialog>
-        );
 
       case "posthog":
         return (

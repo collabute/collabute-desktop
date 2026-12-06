@@ -190,7 +190,6 @@ export const SUMMARY_EVENTS = {
   COPIED: "Summary_Copied",
   SHARED_TEAM: "Summary_Shared_Team",
   SHARED_EMAIL: "Summary_Shared_Email",
-  SHARED_SLACK: "Summary_Shared_Slack",
   EXPORTED_PDF: "Summary_Exported_PDF",
   EXPORTED_MARKDOWN: "Summary_Exported_Markdown",
   SECTION_EXECUTIVE_OVERVIEW_VIEWED: "Summary_Section_ExecutiveOverview_Viewed",
@@ -386,30 +385,12 @@ export const INTEGRATION_EVENTS = {
   COMPLETED_AUTH: "Integration_Completed_Auth",
   FAILED_AUTH: "Integration_Failed_Auth",
   CONNECTED_LINEAR: "Integration_Connected_Linear",
-  CONNECTED_SLACK: "Integration_Connected_Slack",
   CONNECTED_GOOGLE_CALENDAR: "Integration_Connected_GoogleCalendar",
   SELECTED_WORKSPACE: "Integration_Selected_Workspace",
   SELECTED_TEAM: "Integration_Selected_Team",
   CONFIGURED_SETTINGS: "Integration_Configured_Settings",
   COMPLETED_SETUP: "Integration_Completed_Setup",
   SKIPPED_SETUP: "Integration_Skipped_Setup",
-} as const;
-
-export const BLOCKER_ESCALATION_EVENTS = {
-  STARTED: "Blocker_Escalation_Started",
-  TICKET_CONFIRMED: "Blocker_Escalation_Ticket_Confirmed",
-  SLACK_SENT: "Blocker_Escalation_Slack_Sent",
-  SLACK_SKIPPED: "Blocker_Escalation_Slack_Skipped",
-  FAILED: "Blocker_Escalation_Failed",
-} as const;
-
-export const SLACK_EVENTS = {
-  CONNECTED: "Slack_Connected",
-  DISCONNECTED: "Slack_Disconnected",
-  WORKSPACE_SELECTED: "Slack_Workspace_Selected",
-  MESSAGE_POSTED: "Slack_Message_Posted",
-  NOTIFICATION_SENT: "Slack_Notification_Sent",
-  SUMMARY_POSTED: "Slack_Summary_Posted",
 } as const;
 
 // Notifications
@@ -719,8 +700,6 @@ export type AnalyticsEventName =
   | (typeof MEETING_LIBRARY_EVENTS)[keyof typeof MEETING_LIBRARY_EVENTS]
   | (typeof MEETING_DETAIL_EVENTS)[keyof typeof MEETING_DETAIL_EVENTS]
   | (typeof INTEGRATION_EVENTS)[keyof typeof INTEGRATION_EVENTS]
-  | (typeof BLOCKER_ESCALATION_EVENTS)[keyof typeof BLOCKER_ESCALATION_EVENTS]
-  | (typeof SLACK_EVENTS)[keyof typeof SLACK_EVENTS]
   | (typeof NOTIFICATION_EVENTS)[keyof typeof NOTIFICATION_EVENTS]
   | (typeof ANALYTICS_INSIGHT_EVENTS)[keyof typeof ANALYTICS_INSIGHT_EVENTS]
   | (typeof BEHAVIORAL_EVENTS)[keyof typeof BEHAVIORAL_EVENTS]

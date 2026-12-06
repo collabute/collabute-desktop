@@ -64,7 +64,7 @@ function ElectronLinkSafetyModal({
         role="presentation"
       >
         <button
-          className="absolute end-4 top-4 rounded-md p-1 text-muted-foreground transition-all hover:bg-muted hover:text-foreground"
+          className="absolute end-4 top-4 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           onClick={onClose}
           title={t("Close")}
           aria-label={t("Close")}

@@ -1,22 +1,22 @@
 # Collabute Platform Architecture Diagram
 
-> AI-powered meeting intelligence platform for recording, transcription, task extraction, and team collaboration.
+> AI-powered meeting intelligence platform for recording, transcription, and team collaboration.
 
 ## Overview
 
-This document visualizes all Collabute services (gateway, meeting, task, communication), the desktop app, their connections, and data flows using Mermaid diagrams.
+This document visualizes the Collabute services (gateway, meeting), the desktop app, their connections, and data flows using Mermaid diagrams.
+
+The task and communication services are retired. Slack, Teams, Jira and iMessage integrations are gone; Linear is a per-user remote MCP connector served by the gateway (`/api/mcp-connectors`).
 
 ---
 
 ## Architecture Summary
 
-| Component                 | Port | Connects To                                                                     |
-| ------------------------- | ---- | ------------------------------------------------------------------------------- |
-| **Desktop App**           | -    | Gateway (HTTP), Meeting Service (WebSocket direct)                              |
-| **Gateway**               | 8080 | WorkOS, PostgreSQL, Redis, Neo4j, Meeting/Task/Communication (proxy)            |
-| **Meeting Service**       | 3001 | PostgreSQL, Redis, S3, Deepgram, OpenAI, Task/Communication (internal), Gateway |
-| **Task Service**          | 3004 | PostgreSQL, Redis, Linear, Claude, Gateway                                      |
-| **Communication Service** | 3003 | PostgreSQL, Redis, Slack, Meeting/Task (internal), Gateway                      |
+| Component           | Port | Connects To                                                     |
+| ------------------- | ---- | --------------------------------------------------------------- |
+| **Desktop App**     | -    | Gateway (HTTP), Meeting Service (WebSocket direct)              |
+| **Gateway**         | 8080 | WorkOS, PostgreSQL, Redis, Neo4j, Linear (MCP), Meeting (proxy) |
+| **Meeting Service** | 3001 | PostgreSQL, Redis, S3, Deepgram, OpenAI, Gateway                |
 
 ---
 
@@ -34,8 +34,6 @@ flowchart TB
 
     subgraph Backend [Backend Services]
         Meeting[Meeting Service - 3001]
-        Task[Task Service - 3004]
-        Comm[Communication Service - 3003]
     end
 
     subgraph Data [Data Layer]
@@ -48,34 +46,25 @@ flowchart TB
         S3[AWS S3]
         Deepgram[Deepgram]
         OpenAI[OpenAI]
-        Linear[Linear]
-        Slack[Slack]
+        Linear[Linear MCP]
         Google[Google Calendar]
     end
 
     Desktop -->|HTTP REST| GW
     Desktop -->|WebSocket direct| Meeting
     GW -->|Proxy| Meeting
-    GW -->|Proxy| Task
-    GW -->|Proxy| Comm
 
     GW --> PG
     GW --> Redis
     Meeting --> PG
     Meeting --> Redis
-    Task --> PG
-    Task --> Redis
-    Comm --> PG
-    Comm --> Redis
 
     GW --> WorkOS
+    GW --> Linear
     Meeting --> S3
     Meeting --> Deepgram
     Meeting --> OpenAI
     Meeting --> Google
-    Task --> Linear
-    Task --> OpenAI
-    Comm --> Slack
 ```
 
 ---
@@ -97,7 +86,7 @@ flowchart LR
         WS[Socket.IO]
     end
 
-    Main -->|HTTP: meetings, auth, calendar, tasks, integrations| GW
+    Main -->|HTTP: meetings, auth, calendar, inbox, integrations| GW
     Main -->|WebSocket: audio stream, transcription, notifications| WS
     Main -->|collabute:// deep link| OAuth[OAuth Callbacks]
     GW --> OAuth
@@ -120,29 +109,22 @@ flowchart TB
 
     subgraph Services [Backend Services]
         Meeting[Meeting - 3001]
-        Task[Task - 3004]
-        Comm[Communication - 3003]
     end
 
     Request[Incoming Request] --> Auth
     Auth --> Routes
     Routes --> Proxy
     Proxy --> Meeting
-    Proxy --> Task
-    Proxy --> Comm
 
-    Gateway -->|TASK_SERVICE_URL| Task
     Gateway -->|MEETING_SERVICE_URL| Meeting
-    note[Gateway calls Task for build-recommendations cleanup, Meeting for Linear agent OAuth]
 ```
 
 **Route Mappings** (from `collabute-gateway/src/routing/config/routes.json`):
 
 - `/api/meetings*`, `/api/audio*`, `/api/transcriptions*`, `/api/calendar*`, `/api/chat*` -> Meeting
 - `/ws/meetings*` -> Meeting (WebSocket)
-- `/api/tasks*`, `/api/suggestions*`, `/api/external-tasks*`, `/api/linear*` -> Task
-- `/api/slack*`, `/api/notifications*` -> Communication
-- `/ws/notifications*` -> Communication (WebSocket)
+
+Everything else the desktop calls (auth, inbox, notification preferences, MCP connectors, billing, and so on) is served by the gateway itself.
 
 ---
 
@@ -151,29 +133,16 @@ flowchart TB
 ```mermaid
 flowchart TB
     subgraph Meeting [Meeting Service]
-        Chat[Chat Service]
         Calendar[Calendar Sync]
         Gmail[Gmail]
-    end
-
-    subgraph Task [Task Service]
-        LinearAPI[Linear API]
-    end
-
-    subgraph Comm [Communication Service]
-        SlackAPI[Slack API]
     end
 
     subgraph Gateway [Gateway]
         GW[Gateway]
     end
 
-    Chat -->|TASK_SERVICE_URL| Task
-    Chat -->|COMMUNICATION_SERVICE_URL| Comm
     Calendar -->|API_GATEWAY_URL| GW
     Gmail -->|API_GATEWAY_URL| GW
-    Comm -->|MEETING_SERVICE_URL| Meeting
-    GW -->|TASK_SERVICE_URL| Task
 ```
 
 ---
@@ -217,7 +186,6 @@ sequenceDiagram
 flowchart LR
     subgraph Publishers [Event Publishers]
         MeetingPub[Meeting Service]
-        CommPub[Communication Service]
     end
 
     subgraph Redis [Redis Pub/Sub]
@@ -233,7 +201,6 @@ flowchart LR
     end
 
     MeetingPub -->|meeting.completed, decision.extracted, chat.completed| Channel
-    CommPub -->|chat.completed| Channel
     Channel --> Consumer
     Consumer --> Graph
 ```
@@ -254,17 +221,6 @@ flowchart TB
         CS[calendar.sync]
     end
 
-    subgraph Task [Task Service]
-        SG[suggestions.generate]
-        LS[linear.sync]
-    end
-
-    subgraph Comm [Communication Service]
-        NS[notification.send]
-        SM[slack.message]
-        MB[message.buffer]
-    end
-
     subgraph Gateway [Gateway]
         FP[feedback.processing]
         IS[integration.sync]
@@ -272,8 +228,6 @@ flowchart TB
     end
 
     Meeting --> Inngest
-    Task --> Inngest
-    Comm --> Inngest
     Gateway --> Inngest
 ```
 
@@ -284,27 +238,17 @@ flowchart TB
 ```mermaid
 flowchart TB
     subgraph Gateway [Gateway]
-        G[WorkOS, OAuth]
+        G[WorkOS, OAuth, Linear MCP]
     end
 
     subgraph Meeting [Meeting Service]
         M[Deepgram, OpenAI, S3, Google Calendar, Gmail]
     end
 
-    subgraph Task [Task Service]
-        T[Linear, Claude, Langfuse]
-    end
-
-    subgraph Comm [Communication Service]
-        C[Slack]
-    end
-
     G --> WorkOS[WorkOS]
+    G --> Linear[Linear MCP]
     M --> Deepgram[Deepgram]
     M --> OpenAI[OpenAI]
     M --> S3[AWS S3]
     M --> Google[Google APIs]
-    T --> Linear[Linear API]
-    T --> Claude[Anthropic]
-    C --> Slack[Slack API]
 ```

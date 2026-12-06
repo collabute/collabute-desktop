@@ -107,7 +107,7 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
         className={cn(
           "w-full text-start rounded-lg bg-transparent px-3 py-2.5",
           "card-glass-hover",
-          "focus:outline-none focus:ring-1 focus:ring-ring"
+          "focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         )}
       >
         <div className="flex items-center gap-3">
