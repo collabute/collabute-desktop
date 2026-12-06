@@ -215,6 +215,14 @@
           "value": "cubic-bezier(0.23, 1, 0.32, 1)",
           "category": "motion"
         },
+        "ease-in-out-strong": {
+          "value": "cubic-bezier(0.77, 0, 0.175, 1)",
+          "category": "motion"
+        },
+        "ease-drawer": {
+          "value": "cubic-bezier(0.32, 0.72, 0, 1)",
+          "category": "motion"
+        },
         "speaker-self": {
           "value": "#f6efe6",
           "category": "color"
@@ -553,6 +561,14 @@
         },
         "ease-out-strong": {
           "value": "cubic-bezier(0.23, 1, 0.32, 1)",
+          "category": "motion"
+        },
+        "ease-in-out-strong": {
+          "value": "cubic-bezier(0.77, 0, 0.175, 1)",
+          "category": "motion"
+        },
+        "ease-drawer": {
+          "value": "cubic-bezier(0.32, 0.72, 0, 1)",
           "category": "motion"
         },
         "speaker-self": {
