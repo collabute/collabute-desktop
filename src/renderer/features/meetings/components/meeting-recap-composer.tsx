@@ -651,7 +651,7 @@ export function MeetingRecapComposer({
                   </button>
                 )}
                 {onCreateLink && (
-                  <label className="mt-2 flex cursor-pointer items-center justify-between gap-3 text-sm text-foreground">
+                  <label className="mt-2 flex items-center justify-between gap-3 text-sm text-foreground">
                     <span>
                       {t("Add a link to the meeting")}
                       <span className="block text-xs text-muted-foreground">
@@ -818,9 +818,7 @@ function PersonRow({
     <label
       className={cn(
         "flex items-center gap-3 rounded-[var(--radius-control)] px-2 py-1.5 transition-colors",
-        disabled
-          ? "cursor-default opacity-50"
-          : "cursor-pointer hover:bg-muted/60"
+        disabled ? "cursor-default opacity-50" : "hover:bg-muted/60"
       )}
     >
       <input

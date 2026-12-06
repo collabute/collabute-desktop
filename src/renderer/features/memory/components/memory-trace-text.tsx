@@ -53,7 +53,7 @@ export function MemoryTraceText({
           >
             <motion.span
               className={cn(
-                "cursor-pointer transition-colors",
+                "transition-colors",
                 "border-b border-dotted border-current"
               )}
               animate={{

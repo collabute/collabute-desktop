@@ -285,7 +285,7 @@ function NotificationRow({
       onMouseEnter={() => setShowActions(true)}
       onMouseLeave={() => setShowActions(false)}
       className={cn(
-        "group flex items-start rounded-lg transition-colors cursor-pointer",
+        "group flex items-start rounded-lg transition-colors",
         LAYOUT.rowGap,
         LAYOUT.rowPadding,
         "hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",

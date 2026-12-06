@@ -175,7 +175,7 @@ export function ScheduleRunHistory({
 
                 {Array.isArray(run.steps) && run.steps.length > 0 && (
                   <details className="text-caption text-muted-foreground">
-                    <summary className="cursor-pointer select-none">
+                    <summary className="select-none">
                       {t("Tool steps ({count})", { count: run.steps.length })}
                     </summary>
                     <pre

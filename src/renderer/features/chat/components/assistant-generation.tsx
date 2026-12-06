@@ -367,7 +367,7 @@ export function AssistantGeneration({
             <button
               type="button"
               onClick={() => void handleCopy()}
-              className="grid size-7 cursor-pointer place-items-center rounded-lg text-chat-faint transition-[color,background-color] duration-150 ease-out hover:bg-chat-raised hover:text-foreground focus-visible:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="grid size-7 place-items-center rounded-lg text-chat-faint transition-[color,background-color] duration-150 ease-out hover:bg-chat-raised hover:text-foreground focus-visible:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               aria-label={t("Copy message")}
             >
               <HugeiconsIcon icon={Copy01Icon} size={15} />

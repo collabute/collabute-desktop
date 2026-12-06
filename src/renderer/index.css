@@ -56,6 +56,10 @@
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
+  /* Native hovers are near-instant: every bare `transition`/`transition-colors`
+     uses this instead of Tailwind's 150ms cubic-bezier(0.4,0,0.2,1). */
+  --default-transition-duration: 100ms;
+  --default-transition-timing-function: ease;
   --animate-shimmer: shimmer 2s infinite;
   --animate-fade-in: fadeIn 0.2s ease-out;
   --animate-popover-in: popoverIn 0.15s ease-out;
@@ -134,6 +138,8 @@
     --motion-normal: 180ms;
     --motion-slow: 240ms;
     --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
+    /* Strong ease-out for enters, exits and press feedback (never ease-in). */
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 
     /* Transcript speakers */
     --speaker-self: #f6efe6;
@@ -270,26 +276,51 @@
     font-family: var(--font-ui);
   }
 
+  /* App chrome (sidebar, header, tabs, menus) is select-none like a native
+     app; fields inside it stay editable and selectable. */
+  input,
+  textarea,
+  [contenteditable="true"] {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  /* Native apps don't let you drag a ghost of an icon or link around. */
+  img,
+  svg,
+  a {
+    -webkit-user-drag: none;
+  }
+
   #root {
     height: 100%;
     min-height: 100%;
     background: transparent;
   }
 
-  ::-webkit-scrollbar {
+  /* macOS: no custom scrollbar, so Chromium draws the native overlay
+     scrollbars that appear while scrolling and follow the system setting.
+     Elsewhere: a slim thumb that shows only while the pointer is over the
+     scroller. */
+  :root:not([data-platform="mac"]) ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
   }
 
-  ::-webkit-scrollbar-track {
+  :root:not([data-platform="mac"]) ::-webkit-scrollbar-track {
     @apply bg-transparent;
   }
 
-  ::-webkit-scrollbar-thumb {
-    @apply bg-muted rounded-full;
+  :root:not([data-platform="mac"]) ::-webkit-scrollbar-thumb {
+    @apply rounded-full;
+    background-color: transparent;
   }
 
-  ::-webkit-scrollbar-thumb:hover {
+  :root:not([data-platform="mac"]) :hover::-webkit-scrollbar-thumb {
+    @apply bg-muted;
+  }
+
+  :root:not([data-platform="mac"]) ::-webkit-scrollbar-thumb:hover {
     background-color: color-mix(
       in srgb,
       var(--muted-foreground) 45%,
@@ -649,13 +680,16 @@
 
   .sidebar-row-hover {
     transition:
-      background-color 0.15s ease,
-      box-shadow 0.15s ease,
-      color 0.15s ease;
+      background-color 80ms ease,
+      box-shadow 80ms ease,
+      color 80ms ease;
   }
 
-  .sidebar-row-hover:hover {
-    background: color-mix(in srgb, var(--sidebar-accent) 65%, transparent);
+  @media (hover: hover) and (pointer: fine) {
+    .sidebar-row-hover:hover {
+      background: color-mix(in srgb, var(--sidebar-accent) 65%, transparent);
+      transition-duration: 0ms;
+    }
   }
 
   [data-theme="light"] .sidebar-row-hover:hover {
@@ -690,9 +724,8 @@
 
   .card-glass-hover {
     transition:
-      background 0.2s,
-      box-shadow 0.2s,
-      backdrop-filter 0.2s;
+      background-color 100ms ease,
+      box-shadow 100ms ease;
   }
   .card-glass-hover:hover {
     background: var(--sidebar-accent);
@@ -1157,7 +1190,7 @@
     );
   }
 
-  .scrollbar-thin {
+  :root:not([data-platform="mac"]) .scrollbar-thin {
     scrollbar-width: thin;
     scrollbar-color: color-mix(
         in srgb,
@@ -1167,12 +1200,13 @@
       transparent;
   }
 
-  .scrollbar-thin::-webkit-scrollbar {
+  :root:not([data-platform="mac"]) .scrollbar-thin::-webkit-scrollbar {
     width: 6px;
     height: 6px;
   }
 
-  .scrollbar-thin::-webkit-scrollbar-thumb {
+  :root:not([data-platform="mac"])
+    .scrollbar-thin:hover::-webkit-scrollbar-thumb {
     border-radius: 9999px;
     background-color: color-mix(
       in srgb,
@@ -1464,6 +1498,8 @@
     font-weight: 600;
     letter-spacing: -0.015em;
   }
+  /* Overlay windows only. Pages in the main window swap instantly, like a
+     native app; they don't fade in on every navigation. */
   .ui-page-enter {
     animation: ui-page-enter var(--motion-normal) var(--ease-settle) both;
   }
@@ -1471,7 +1507,7 @@
     animation: ui-surface-in var(--motion-normal) var(--ease-settle) both;
   }
   .ui-dialog[data-state="closed"] {
-    animation: ui-surface-out var(--motion-fast) ease-in both;
+    animation: ui-surface-out var(--motion-fast) var(--ease-out) both;
   }
   .ui-sheet {
     --sheet-shift: 24px;
@@ -1483,22 +1519,41 @@
     animation: ui-sheet-in var(--motion-normal) var(--ease-settle) both;
   }
   .ui-sheet[data-state="closed"] {
-    animation: ui-sheet-out var(--motion-fast) ease-in both;
+    animation: ui-sheet-out var(--motion-fast) var(--ease-out) both;
   }
   .ui-overlay[data-state="open"] {
     animation: ui-fade-in var(--motion-normal) ease-out both;
   }
   .ui-overlay[data-state="closed"] {
-    animation: ui-fade-out var(--motion-fast) ease-in both;
+    animation: ui-fade-out var(--motion-fast) var(--ease-out) both;
   }
   .ui-popover {
-    transform-origin: var(--radix-popover-content-transform-origin);
+    transform-origin: var(
+      --radix-popover-content-transform-origin,
+      var(
+        --radix-dropdown-menu-content-transform-origin,
+        var(--radix-select-content-transform-origin, center)
+      )
+    );
   }
   .ui-popover[data-state="open"] {
-    animation: ui-surface-in var(--motion-normal) var(--ease-settle) both;
+    animation: ui-surface-in 150ms var(--ease-out) both;
+  }
+  /* Menus and selects behave like NSMenu: they appear at once and fade out
+     quickly. They're opened tens of times a day; a scale-in is just lag. */
+  .ui-menu[data-state="open"] {
+    animation: none;
+  }
+  .ui-menu[data-state="closed"] {
+    animation: ui-fade-out 100ms ease both;
+  }
+  /* Keyboard-summoned palettes (Cmd-K) open and close instantly. */
+  .ui-instant[data-state="open"],
+  .ui-instant[data-state="closed"] {
+    animation: none;
   }
   .ui-popover[data-state="closed"] {
-    animation: ui-surface-out var(--motion-fast) ease-in both;
+    animation: ui-surface-out var(--motion-fast) var(--ease-out) both;
   }
   .ui-skeleton {
     background: var(--muted);
@@ -1506,14 +1561,14 @@
   }
   .ui-button {
     transition:
-      background-color var(--motion-fast),
-      border-color var(--motion-fast),
-      color var(--motion-fast),
-      box-shadow var(--motion-fast),
-      transform var(--motion-fast);
+      background-color 100ms ease,
+      border-color 100ms ease,
+      color 100ms ease,
+      box-shadow 100ms ease,
+      transform 160ms var(--ease-out);
   }
   .ui-button:active:not(:disabled):not([aria-disabled="true"]) {
-    transform: translateY(1px);
+    transform: scale(0.97);
   }
   .ui-focus-target:focus {
     outline: none;
@@ -1553,7 +1608,7 @@
   @keyframes ui-surface-in {
     from {
       opacity: 0;
-      transform: translateY(4px) scale(0.985);
+      transform: scale(0.97);
     }
     to {
       opacity: 1;
@@ -1779,6 +1834,14 @@
 
   .headline-arrive-sub {
     animation-delay: var(--motion-headline-follow);
+  }
+
+  /* Launch motion only: once the user has navigated (see
+     lib/ui/app-settled.ts), pages appear at once, like a native app. */
+  :root[data-settled] .headline-arrive,
+  :root[data-settled] .headline-arrive-sub,
+  :root[data-settled] .home-rise {
+    animation: none;
   }
 
   @keyframes headline-arrive {

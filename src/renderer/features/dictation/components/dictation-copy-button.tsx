@@ -35,14 +35,14 @@ export function DictationCopyButton({ text }: { text: string }) {
         <HugeiconsIcon
           icon={Copy01Icon}
           className={cn(
-            "col-start-1 row-start-1 size-3.5 transition-all duration-200 ease-out",
+            "col-start-1 row-start-1 size-3.5 transition-[opacity,scale] duration-200 ease-[var(--ease-out)]",
             copied ? "scale-75 opacity-0" : "scale-100 opacity-100"
           )}
         />
         <HugeiconsIcon
           icon={Tick02Icon}
           className={cn(
-            "col-start-1 row-start-1 size-3.5 text-[var(--tone-mint)] transition-all duration-200 ease-out",
+            "col-start-1 row-start-1 size-3.5 text-[var(--tone-mint)] transition-[opacity,scale] duration-200 ease-[var(--ease-out)]",
             copied ? "scale-100 opacity-100" : "scale-75 opacity-0"
           )}
         />

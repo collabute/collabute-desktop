@@ -199,7 +199,7 @@ function IntegrationAccessControl({
         {ORG_ROLES.map((role) => (
           <label
             key={role}
-            className="flex items-center gap-2 text-xs cursor-pointer"
+            className="flex items-center gap-2 text-xs"
           >
             <Switch
               checked={allowedRoles.includes(role)}

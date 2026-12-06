@@ -54,7 +54,7 @@ import { useReasoningBuffer } from "@renderer/features/chat/hooks/use-reasoning-
 import { useMessageQueue } from "@renderer/features/chat/hooks/use-message-queue";
 import { MessageContent } from "@renderer/features/chat/components/message";
 import { LlmFeedback } from "@renderer/features/chat/components/llm-feedback";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { ConnectionPill } from "@renderer/features/memory/components";
 import { MeetingRecapComposer } from "./meeting-recap-composer";
 import { buildDefaultRecapDraft } from "../lib/share-recap-message";
@@ -480,7 +480,6 @@ export const MeetingDetail = memo(
     const [activeTranscriptFocus, setActiveTranscriptFocus] =
       useState<TranscriptFocus | null>(null);
     const [splitNotesTranscript, setSplitNotesTranscript] = useState(false);
-    const shouldReduceMotion = useReducedMotion();
     const sectionKey = splitNotesTranscript ? "split" : activeTab;
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
     const [isChatLoading, setIsChatLoading] = useState(false);
@@ -2450,16 +2449,8 @@ export const MeetingDetail = memo(
               </div>
 
               {/* Main content - Tab panels */}
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.main
-                  key={sectionKey}
-                  role="tabpanel"
-                  className="space-y-5"
-                  initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
-                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                >
+              {/* Tabs switch instantly, like a native segmented control. */}
+              <main key={sectionKey} role="tabpanel" className="space-y-5">
                   {splitNotesTranscript ? (
                     <div className={MEETING_DETAIL_SHELL_CLASS}>
                       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(22rem,1fr)] 2xl:grid-cols-[minmax(0,1.5fr)_minmax(24rem,1fr)]">
@@ -2747,8 +2738,7 @@ export const MeetingDetail = memo(
                       )}
                     </>
                   )}
-                </motion.main>
-              </AnimatePresence>
+              </main>
             </div>
           </div>
 
@@ -2962,10 +2952,8 @@ function MeetingDetailSkeleton({
 }) {
   return (
     <div
-      className={cn(
-        MEETING_DETAIL_VIEWPORT_CLASS,
-        "motion-safe:animate-live-meeting-enter"
-      )}
+      // Static: the live page itself rises in once its content arrives.
+      className={MEETING_DETAIL_VIEWPORT_CLASS}
     >
       <div className={MEETING_DETAIL_PANEL_CLASS}>
         <div className="flex-1 overflow-y-auto">
@@ -3235,7 +3223,6 @@ function ChatMessagesList({
         <MeetingChatRow
           key={msg.id}
           msg={msg}
-          index={index}
           isLastMessage={index === messages.length - 1}
           shouldReduceMotion={shouldReduceMotion}
           currentUserName={currentUserName}
@@ -3257,7 +3244,6 @@ function ChatMessagesList({
 
 interface MeetingChatRowProps {
   msg: ChatMessage;
-  index: number;
   isLastMessage: boolean;
   shouldReduceMotion: boolean | null;
   currentUserName: string;
@@ -3303,7 +3289,6 @@ interface MeetingChatRowProps {
 const MeetingChatRow = memo(
   function MeetingChatRow({
     msg,
-    index,
     isLastMessage,
     shouldReduceMotion,
     currentUserName,
@@ -3325,10 +3310,11 @@ const MeetingChatRow = memo(
         <motion.div
           initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
+          // No per-index delay: in a long thread that held a new message
+          // back for most of a second.
           transition={{
             duration: shouldReduceMotion ? 0 : 0.15,
-            delay: index * 0.02,
-            ease: [0.4, 0, 0.2, 1],
+            ease: [0.23, 1, 0.32, 1],
           }}
           className={cn(
             "flex gap-2.5 items-start",
@@ -3414,7 +3400,6 @@ const MeetingChatRow = memo(
   // stays cheap while never trapping a row on stale handlers.
   (prev, next) =>
     prev.msg === next.msg &&
-    prev.index === next.index &&
     prev.isLastMessage === next.isLastMessage &&
     prev.shouldReduceMotion === next.shouldReduceMotion &&
     prev.currentUserName === next.currentUserName &&

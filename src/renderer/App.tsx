@@ -5,6 +5,7 @@ import {
   usesMacShortcuts,
 } from "@renderer/lib/ui/shortcuts";
 import { useMediaQuery } from "@renderer/hooks/use-media-query";
+import { markAppSettled } from "@renderer/lib/ui/app-settled";
 import { LoadingState } from "@renderer/components/ui/loading-state";
 import { DocumentCitationPreview } from "@renderer/features/documents/components/document-citation-preview";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
@@ -297,6 +298,14 @@ export function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [activeView, setActiveView] = useState<ActiveView>("home");
+  // The first screen after launch keeps its entrance; after that, pages swap
+  // instantly.
+  const launchViewRef = useRef(activeView);
+  useEffect(() => {
+    if (activeView !== launchViewRef.current) {
+      markAppSettled();
+    }
+  }, [activeView]);
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(
     null
   );
@@ -495,6 +504,21 @@ export function App() {
   // Prefetch MeetingDetail chunk so Start → transcript does not hit Suspense.
   useEffect(() => {
     void import("@renderer/features/meetings/components");
+  }, []);
+
+  // Load the other screens' chunks once the app is idle, so the first visit
+  // to each one swaps in at once instead of flashing the Suspense skeleton
+  // (and the first Inbox/Scheduled tab doesn't blank the Activity tab bar).
+  useEffect(() => {
+    const preload = () => {
+      void import("@renderer/features/settings/components");
+      void import("@renderer/features/inbox/components");
+      void import("@renderer/features/schedules/components");
+      void import("@renderer/features/activity/components/activity-view");
+      void import("@renderer/features/dictation/components/dictation-view");
+    };
+    const idleId = window.requestIdleCallback(preload, { timeout: 3000 });
+    return () => window.cancelIdleCallback(idleId);
   }, []);
 
   const hydrateRecordingState = useCallback(async () => {
@@ -1756,6 +1780,7 @@ export function App() {
   }, [isRestartingRecording, startRecordingIntent, stopRecordingIntent]);
 
   const handleNewChat = useCallback(async () => {
+    markAppSettled();
     await finalizeHomeChatSession();
     setActiveView("home");
     setSelectedFolder(null);
@@ -1847,7 +1872,8 @@ export function App() {
   const handleOpenMeetingChat = useCallback(
     async (meetingId: string) => {
       if (activeView === "home") {
-        await finalizeHomeChatSession();
+        // Save in the background (see handleViewChange); open the meeting now.
+        void finalizeHomeChatSession();
       }
       setSelectedFolder(null);
       setSelectedScheduleId(null);
@@ -1881,8 +1907,10 @@ export function App() {
   const handleViewChange = useCallback(
     async (view: ActiveView) => {
       if (activeView === "home" && view !== "home") {
-        await finalizeHomeChatSession();
-        invalidateHomeChatSessions();
+        // Switch right away, like a native app; the chat saves in the
+        // background. finalizeHomeChatSession snapshots the messages
+        // synchronously, and nothing here clears them, so nothing races it.
+        void finalizeHomeChatSession().then(invalidateHomeChatSessions);
       }
 
       setActiveView(view);
@@ -2257,7 +2285,7 @@ export function App() {
     }
 
     return (
-      <div className="flex h-full flex-col motion-safe:animate-live-meeting-enter">
+      <div className="flex h-full flex-col">
         <div className="flex-1 overflow-hidden px-6 py-5">
           <div className="mx-auto w-full max-w-3xl">
             <header className="mb-6">
