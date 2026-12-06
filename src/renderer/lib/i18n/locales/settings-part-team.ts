@@ -12,7 +12,7 @@ export default defineTranslations({
     fa: "این فضای کاری برای {count} عضو رزروشده به {plan} نیاز دارد.",
     ar: "تحتاج مساحة العمل هذه إلى {plan} لـ {count} أعضاء محجوزين.",
   },
-  "Invitation sent!": { fa: "دعوت‌نامه ارسال شد!", ar: "تم إرسال الدعوة!" },
+  "Invitation sent.": { fa: "دعوت‌نامه ارسال شد.", ar: "تم إرسال الدعوة." },
   "Billing update required.": {
     fa: "به‌روزرسانی صورت‌حساب لازم است.",
     ar: "يلزم تحديث الفوترة.",

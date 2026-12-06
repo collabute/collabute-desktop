@@ -1,8 +1,7 @@
 /**
  * How to tell the user a background job finished or needs them, from what
- * they are doing right now. Pure, so every row of the design table
- * (docs/superpowers/specs/2026-10-22-voice-agent-design.md, "Notification
- * policy") is a unit test.
+ * they are doing right now. Pure, so every row of the policy table is a
+ * unit test.
  */
 export interface UserState {
   /** A meeting is recording, or another app holds the mic for a call. */

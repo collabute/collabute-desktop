@@ -21,7 +21,6 @@ const at = (h: number, m = 0, dayOffset = 0) => {
   d.setHours(h, m, 0, 0);
   return d.toISOString();
 };
-const person = (name: string) => ({ email: `${name.toLowerCase()}@acme.com`, displayName: name, avatarUrl: null });
 const allEvents = [
   { id: "e1", title: "Engineering standup", startTime: at(8, 30), endTime: at(9), meetingUrl: "https://meet.google.com/abc", attendees: ["sara@acme.com", "leo@acme.com"] },
   { id: "e2", title: "Design review: onboarding", startTime: at(9, 30), endTime: at(10, 15), meetingUrl: "https://teams.microsoft.com/x", attendees: [] },

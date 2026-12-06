@@ -241,7 +241,7 @@ export function useImplementationPanel(options: {
     branchRepoRef.current = defaultRepo;
     // Defaults are snapshotted at task switch; late connection/repo
     // suggestions are applied by the fill-in effects below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- task identity only
+    // Runs on task identity only.
   }, [options.taskId]);
 
   useEffect(() => {

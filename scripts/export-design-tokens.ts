@@ -1,7 +1,7 @@
 /**
  * Exports the app's design tokens (the CSS custom properties in
  * src/renderer/index.css) to docs/design-tokens.json, so collabute.ai can use
- * the same values. See docs/design-tokens.md.
+ * the same values. CI runs it with --check.
  *
  *   bun run scripts/export-design-tokens.ts          # write the JSON
  *   bun run scripts/export-design-tokens.ts --check  # exit 1 if it's stale

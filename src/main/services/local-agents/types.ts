@@ -1,7 +1,6 @@
 /**
  * Agent CLIs on the user's Mac that Flow can hand work to (Codex, Claude,
- * Grok Build). Each runs on the user's own plan and login. See
- * docs/superpowers/specs/2026-10-25-local-agents-design.md.
+ * Grok Build). Each runs on the user's own plan and login.
  */
 
 export type LocalAgentId = "codex" | "claude" | "grok";
