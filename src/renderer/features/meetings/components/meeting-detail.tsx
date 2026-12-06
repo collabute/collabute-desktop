@@ -1806,8 +1806,10 @@ export const MeetingDetail = memo(
     const hasPartialData =
       meeting && !("brief" in meeting) && isMeetingFetching;
     if ((isMeetingLoading || hasPartialData) && !isLiveRecording) {
+      // ui-delayed-reveal: fast loads swap straight to the meeting without
+      // flashing a spinner; slow ones show it after 200ms.
       return (
-        <div className="flex flex-col items-center justify-center h-full">
+        <div className="ui-delayed-reveal flex flex-col items-center justify-center h-full">
           <HugeiconsIcon
             icon={LinerIcon}
             className="w-6 h-6 animate-spin text-muted-foreground"

@@ -77,6 +77,7 @@ import type {
   CreateFolderRequest,
   UpdateFolderRequest,
   FolderContextMenuAction,
+  ChatContextMenuAction,
   FolderItem,
   FolderItemType,
   GetFolderItemsResponse,
@@ -3214,6 +3215,35 @@ export function registerIpcHandlers(
         console.error("[Folders] Error reordering folders:", error);
         throw error;
       }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.CHAT_SHOW_CONTEXT_MENU,
+    async (event, options: { canRename: boolean }) => {
+      const window = BrowserWindow.fromWebContents(event.sender);
+      return await new Promise<ChatContextMenuAction>((resolve) => {
+        let settled = false;
+        const finish = (action: ChatContextMenuAction) => {
+          if (settled) return;
+          settled = true;
+          resolve(action);
+        };
+
+        const menu = Menu.buildFromTemplate([
+          ...(options?.canRename
+            ? [{ label: tMain("Rename Chat…"), click: () => finish("rename") }]
+            : []),
+          { label: tMain("Delete Chat…"), click: () => finish("delete") },
+        ]);
+
+        // The close callback can run before the picked item's click does,
+        // so give the click a moment to land first.
+        menu.popup({
+          window: window ?? undefined,
+          callback: () => setTimeout(() => finish("none"), 100),
+        });
+      });
     }
   );
 

@@ -122,6 +122,7 @@ import type {
   CreateFolderRequest,
   UpdateFolderRequest,
   FolderContextMenuAction,
+  ChatContextMenuAction,
   FolderItem,
   FolderItemType,
   GetFolderItemsResponse,
@@ -515,6 +516,10 @@ export interface CollabuteAPI {
     /** Deletes the chat and everything the agent learned from it. */
     deleteHomeSession: (sessionId: string) => Promise<void>;
     renameHomeSession: (sessionId: string, title: string) => Promise<void>;
+    /** Opens the native right-click menu for a sidebar chat, at the cursor. */
+    showContextMenu: (options: {
+      canRename: boolean;
+    }) => Promise<ChatContextMenuAction>;
     /** Deletes the user's conversation in a meeting's chat tab. */
     deleteMeetingChat: (meetingId: string) => Promise<void>;
   };
