@@ -738,11 +738,19 @@ export interface MeetingNotes {
   lastSyncedAt: string | null;
   syncState: "synced" | "pending" | "local_only" | "error";
   remoteSupported: boolean;
+  /** Why the last sync failed, when syncState is "error". */
+  syncError?: "network" | "too_large" | "conflict" | null;
 }
 
 export interface SaveMeetingNotesRequest {
   content: string;
   updatedAt: string;
+  /**
+   * The content the renderer last received from the main process, i.e. what
+   * this edit started from. When the stored note moved since (a sync pulled
+   * in an agent append), the two are merged instead of overwritten.
+   */
+  baseContent?: string;
 }
 
 export interface EnsureMeetingFromCalendarEventRequest {

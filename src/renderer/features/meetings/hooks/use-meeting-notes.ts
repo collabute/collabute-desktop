@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MeetingNotes } from "@shared/types";
+import { mergeNoteText } from "@shared/meeting-notes-merge";
 import { useNetworkStatus } from "@renderer/hooks/use-network-status";
+import {
+  MEETING_NOTES_REMOTE_CHANGED_EVENT,
+  type MeetingNotesRemoteChangedDetail,
+} from "@renderer/features/meetings/lib/meeting-notes-events";
 
 const SAVE_DEBOUNCE_MS = 800;
+// The chat agent can append to the server note at any time; re-read it.
+const REFRESH_INTERVAL_MS = 60_000;
 const EMPTY_UPDATED_AT = new Date(0).toISOString();
 
 interface UseMeetingNotesResult {
   content: string;
   setContent: (value: string) => void;
   syncState: MeetingNotes["syncState"];
+  syncError: MeetingNotes["syncError"];
   updatedAt: string;
   flushNow: () => Promise<void>;
   isSaving: boolean;
@@ -23,15 +31,21 @@ export function useMeetingNotes(
   const [updatedAt, setUpdatedAt] = useState(EMPTY_UPDATED_AT);
   const [syncState, setSyncState] =
     useState<MeetingNotes["syncState"]>("synced");
+  const [syncError, setSyncError] = useState<MeetingNotes["syncError"]>(null);
   const [remoteSupported, setRemoteSupported] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
   const meetingIdRef = useRef<string | null>(meetingId);
   const contentRef = useRef(content);
   const isOnlineRef = useRef(isOnline);
+  // The content the main process last returned (what it has stored).
   const lastPersistedContentRef = useRef("");
   const isHydratedRef = useRef(false);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savePromiseRef = useRef<Promise<void> | null>(null);
+  const syncInFlightRef = useRef(false);
+  const resyncRequestedRef = useRef(false);
+  const flushNowRef = useRef<() => Promise<void>>(async () => {});
 
   meetingIdRef.current = meetingId;
   contentRef.current = content;
@@ -40,13 +54,49 @@ export function useMeetingNotes(
     isOnlineRef.current = isOnline;
   }, [isOnline]);
 
-  const applyMeetingNote = useCallback((note: MeetingNotes) => {
-    setContentState(note.content);
+  const applyNoteStatus = useCallback((note: MeetingNotes) => {
     setUpdatedAt(note.updatedAt);
     setSyncState(note.syncState);
+    setSyncError(note.syncError ?? null);
     setRemoteSupported(note.remoteSupported);
-    lastPersistedContentRef.current = note.content;
   }, []);
+
+  // Replaces the editor content outright (initial load).
+  const applyLoadedNote = useCallback(
+    (note: MeetingNotes) => {
+      contentRef.current = note.content;
+      setContentState(note.content);
+      lastPersistedContentRef.current = note.content;
+      applyNoteStatus(note);
+    },
+    [applyNoteStatus]
+  );
+
+  // Applies a note returned by a save or sync that started from `base`. If the
+  // user typed meanwhile, their edits are kept and merged with the result;
+  // the debounced save then sends the merged text.
+  const applyServerNote = useCallback(
+    (note: MeetingNotes, base: string) => {
+      const current = contentRef.current;
+      const next =
+        current === base
+          ? note.content
+          : mergeNoteText({ local: current, remote: note.content, base });
+      lastPersistedContentRef.current = note.content;
+      contentRef.current = next;
+      setContentState(next);
+      applyNoteStatus(note);
+      // Merged text the main process has not stored yet: make sure it is
+      // saved even if the editor value itself did not change.
+      if (next !== note.content && !saveTimerRef.current) {
+        saveTimerRef.current = setTimeout(() => {
+          saveTimerRef.current = null;
+          void flushNowRef.current();
+        }, SAVE_DEBOUNCE_MS);
+      }
+    },
+    [applyNoteStatus]
+  );
 
   const flushNow = useCallback(async () => {
     const activeMeetingId = meetingIdRef.current;
@@ -57,44 +107,92 @@ export function useMeetingNotes(
       saveTimerRef.current = null;
     }
 
+    // One save at a time; the next one starts from what the last returned.
+    if (savePromiseRef.current) {
+      await savePromiseRef.current;
+    }
+    if (meetingIdRef.current !== activeMeetingId) return;
+
     const nextContent = contentRef.current;
-    if (nextContent === lastPersistedContentRef.current) {
+    const baseContent = lastPersistedContentRef.current;
+    if (nextContent === baseContent) {
       return;
     }
 
     setIsSaving(true);
     setSyncState("pending");
 
+    const save = (async () => {
+      try {
+        const note = await window.collabute.meetings.saveNotes(
+          activeMeetingId,
+          {
+            content: nextContent,
+            updatedAt: new Date().toISOString(),
+            baseContent,
+          }
+        );
+        if (meetingIdRef.current !== activeMeetingId) return;
+        applyServerNote(note, nextContent);
+      } catch (error) {
+        console.error("[useMeetingNotes] Failed to save notes:", error);
+        setSyncState("error");
+      } finally {
+        setIsSaving(false);
+      }
+    })();
+    savePromiseRef.current = save;
     try {
-      const note = await window.collabute.meetings.saveNotes(activeMeetingId, {
-        content: nextContent,
-        updatedAt: new Date().toISOString(),
-      });
-      applyMeetingNote(note);
-    } catch (error) {
-      console.error("[useMeetingNotes] Failed to save notes:", error);
-      setSyncState("error");
+      await save;
     } finally {
-      setIsSaving(false);
+      if (savePromiseRef.current === save) savePromiseRef.current = null;
     }
-  }, [applyMeetingNote]);
+  }, [applyServerNote]);
+  flushNowRef.current = flushNow;
 
-  const syncNow = useCallback(async () => {
+  const syncNow = useCallback(async (): Promise<void> => {
     const activeMeetingId = meetingIdRef.current;
-    if (!activeMeetingId || !isHydratedRef.current || !isOnline) return;
+    if (!activeMeetingId || !isHydratedRef.current || !isOnlineRef.current) {
+      return;
+    }
+    if (syncInFlightRef.current) {
+      // The server may have changed after the running sync read it.
+      resyncRequestedRef.current = true;
+      return;
+    }
 
+    // Saving first sends local edits with the known server version; a 409
+    // there merges in whatever the server gained.
     if (contentRef.current !== lastPersistedContentRef.current) {
       await flushNow();
     }
+    if (meetingIdRef.current !== activeMeetingId) return;
 
+    syncInFlightRef.current = true;
+    const base = lastPersistedContentRef.current;
     try {
       const note = await window.collabute.meetings.syncNotes(activeMeetingId);
-      applyMeetingNote(note);
+      if (meetingIdRef.current !== activeMeetingId) return;
+      applyServerNote(note, base);
     } catch (error) {
       console.error("[useMeetingNotes] Failed to sync notes:", error);
       setSyncState("error");
+    } finally {
+      syncInFlightRef.current = false;
     }
-  }, [applyMeetingNote, flushNow, isOnline]);
+    if (resyncRequestedRef.current) {
+      resyncRequestedRef.current = false;
+      await syncNow();
+    }
+  }, [applyServerNote, flushNow]);
+
+  // Background refresh: skipped while the user has an edit waiting to save,
+  // so it never interrupts typing (the save itself will catch up).
+  const refreshIfIdle = useCallback(() => {
+    if (saveTimerRef.current || savePromiseRef.current) return;
+    if (contentRef.current !== lastPersistedContentRef.current) return;
+    void syncNow();
+  }, [syncNow]);
 
   const setContent = useCallback((value: string) => {
     setContentState(value);
@@ -105,6 +203,7 @@ export function useMeetingNotes(
     setContentState("");
     setUpdatedAt(EMPTY_UPDATED_AT);
     setSyncState("synced");
+    setSyncError(null);
     setRemoteSupported(true);
     lastPersistedContentRef.current = "";
 
@@ -118,7 +217,7 @@ export function useMeetingNotes(
         const localNote =
           await window.collabute.meetings.getNotes(activeMeetingId);
         if (cancelled) return;
-        applyMeetingNote(localNote);
+        applyLoadedNote(localNote);
       } catch (error) {
         console.error("[useMeetingNotes] Failed to load notes:", error);
         if (!cancelled) {
@@ -131,18 +230,7 @@ export function useMeetingNotes(
       }
 
       if (!cancelled && isOnlineRef.current) {
-        try {
-          const syncedNote =
-            await window.collabute.meetings.syncNotes(activeMeetingId);
-          if (!cancelled) {
-            applyMeetingNote(syncedNote);
-          }
-        } catch (error) {
-          console.error("[useMeetingNotes] Failed to sync notes:", error);
-          if (!cancelled) {
-            setSyncState("error");
-          }
-        }
+        await syncNow();
       }
     };
 
@@ -151,7 +239,7 @@ export function useMeetingNotes(
     return () => {
       cancelled = true;
     };
-  }, [applyMeetingNote, meetingId]);
+  }, [applyLoadedNote, meetingId, syncNow]);
 
   useEffect(() => {
     if (!isHydratedRef.current) return;
@@ -163,6 +251,7 @@ export function useMeetingNotes(
     }
 
     saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null;
       void flushNow();
     }, SAVE_DEBOUNCE_MS);
 
@@ -182,6 +271,45 @@ export function useMeetingNotes(
     void syncNow();
   }, [isOnline, syncNow]);
 
+  // Re-read the server note when the window comes back, every minute while
+  // online, and right after the chat agent appends to this meeting's notes.
+  useEffect(() => {
+    if (!meetingId) return;
+
+    const onFocus = () => refreshIfIdle();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refreshIfIdle();
+    };
+    const onRemoteChanged = (event: Event) => {
+      const detail = (event as CustomEvent<MeetingNotesRemoteChangedDetail>)
+        .detail;
+      if (detail?.meetingId && detail.meetingId !== meetingIdRef.current) {
+        return;
+      }
+      void syncNow();
+    };
+
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener(
+      MEETING_NOTES_REMOTE_CHANGED_EVENT,
+      onRemoteChanged
+    );
+    const interval = isOnline
+      ? setInterval(refreshIfIdle, REFRESH_INTERVAL_MS)
+      : null;
+
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener(
+        MEETING_NOTES_REMOTE_CHANGED_EVENT,
+        onRemoteChanged
+      );
+      if (interval) clearInterval(interval);
+    };
+  }, [isOnline, meetingId, refreshIfIdle, syncNow]);
+
   useEffect(() => {
     return () => {
       if (saveTimerRef.current) {
@@ -196,6 +324,7 @@ export function useMeetingNotes(
     content,
     setContent,
     syncState,
+    syncError,
     updatedAt,
     flushNow,
     isSaving,

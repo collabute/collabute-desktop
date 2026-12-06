@@ -211,10 +211,15 @@ import {
   normalizeAppLanguage,
 } from "../../shared/i18n/languages";
 import { posthogLogger } from "../services/posthog-logger";
+import { MeetingNotesStore } from "../services/meeting-notes-store";
 import {
-  MeetingNotesStore,
-  mergeMeetingNotesByUpdatedAt,
-} from "../services/meeting-notes-store";
+  type NotesFetchResult,
+  type NotesPutResult,
+  type RemoteMeetingNote,
+  parseConflictNote,
+  runMeetingNotesSync,
+} from "../services/meeting-notes-sync";
+import { mergeNoteText } from "../../shared/meeting-notes-merge";
 import { tMain } from "../i18n";
 import { createSpareTokens } from "../services/voice/spare-token";
 import type { ApiFetch } from "../lib/fetch-with-auth-retry";
@@ -617,37 +622,28 @@ export function registerIpcHandlers(
     return new Date(parsed).toISOString();
   };
 
-  const toMeetingNotesResponse = (
-    meetingId: string,
-    payload: unknown
-  ): MeetingNotes => {
+  /** Reads `{content, updatedAt}` from a notes response (maybe under `data`). */
+  const toRemoteMeetingNote = (payload: unknown): RemoteMeetingNote | null => {
     const unwrapped =
       payload && typeof payload === "object" && "data" in payload
         ? (payload as { data: unknown }).data
         : payload;
-    const note = (unwrapped ?? {}) as Partial<MeetingNotes>;
-    const updatedAt = normalizeIsoTimestamp(
-      note.updatedAt,
-      new Date().toISOString()
-    );
+    if (!unwrapped || typeof unwrapped !== "object") return null;
+    const note = unwrapped as { content?: unknown; updatedAt?: unknown };
+    if (typeof note.updatedAt !== "string") return null;
+    const parsed = Date.parse(note.updatedAt);
+    if (Number.isNaN(parsed)) return null;
     return {
-      meetingId,
       content: typeof note.content === "string" ? note.content : "",
-      updatedAt,
-      lastSyncedAt: note.lastSyncedAt ?? null,
-      syncState: "synced",
-      remoteSupported: true,
+      updatedAt: new Date(parsed).toISOString(),
     };
   };
 
   const pushMeetingNotesToBackend = async (
     meetingId: string,
-    note: Pick<MeetingNotes, "content" | "updatedAt">
-  ): Promise<
-    | { kind: "ok"; value: MeetingNotes }
-    | { kind: "unsupported" }
-    | { kind: "error" }
-  > => {
+    content: string,
+    baseUpdatedAt: string
+  ): Promise<NotesPutResult> => {
     const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
@@ -664,10 +660,9 @@ export function registerIpcHandlers(
             Authorization: `Bearer ${tokens.accessToken}`,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({
-            content: note.content,
-            updatedAt: note.updatedAt,
-          }),
+          // No updatedAt: the server stores its own clock, and conflicts are
+          // decided by baseUpdatedAt (a server timestamp we read earlier).
+          body: JSON.stringify({ content, baseUpdatedAt }),
         }
       );
 
@@ -675,13 +670,26 @@ export function registerIpcHandlers(
         return { kind: "unsupported" };
       }
 
+      if (response.status === 409) {
+        const body = await response.json().catch(() => null);
+        return { kind: "conflict", note: parseConflictNote(body) };
+      }
+
+      if (response.status === 413) {
+        return { kind: "too_large" };
+      }
+
       if (!response.ok) {
         console.error("[Meetings] Error saving notes:", response.status);
         return { kind: "error" };
       }
 
-      const json = await response.json().catch(() => null);
-      return { kind: "ok", value: toMeetingNotesResponse(meetingId, json) };
+      const note = toRemoteMeetingNote(await response.json().catch(() => null));
+      if (!note) {
+        console.error("[Meetings] Notes save returned no note");
+        return { kind: "error" };
+      }
+      return { kind: "ok", note };
     } catch (error) {
       console.error("[Meetings] Error saving notes:", error);
       return { kind: "error" };
@@ -720,11 +728,7 @@ export function registerIpcHandlers(
 
   const fetchMeetingNotesFromBackend = async (
     meetingId: string
-  ): Promise<
-    | { kind: "ok"; value: MeetingNotes }
-    | { kind: "unsupported" }
-    | { kind: "error" }
-  > => {
+  ): Promise<NotesFetchResult> => {
     const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
@@ -751,13 +755,99 @@ export function registerIpcHandlers(
         return { kind: "error" };
       }
 
-      const json = await response.json().catch(() => null);
-      return { kind: "ok", value: toMeetingNotesResponse(meetingId, json) };
+      const note = toRemoteMeetingNote(await response.json().catch(() => null));
+      if (!note) {
+        console.error("[Meetings] Notes fetch returned no note");
+        return { kind: "error" };
+      }
+      return { kind: "ok", note };
     } catch (error) {
       console.error("[Meetings] Error fetching notes:", error);
       return { kind: "error" };
     }
   };
+
+  // One save or sync per meeting at a time, so a sync result never lands on
+  // top of a save that started after it (or the other way round).
+  const meetingNotesLocks = new Map<string, Promise<unknown>>();
+  const withMeetingNotesLock = <T>(
+    meetingId: string,
+    task: () => Promise<T>
+  ): Promise<T> => {
+    const previous = meetingNotesLocks.get(meetingId) ?? Promise.resolve();
+    const next = previous.catch(() => undefined).then(task);
+    meetingNotesLocks.set(meetingId, next);
+    void next
+      .catch(() => undefined)
+      .finally(() => {
+        if (meetingNotesLocks.get(meetingId) === next) {
+          meetingNotesLocks.delete(meetingId);
+        }
+      });
+    return next;
+  };
+
+  /** Runs a sync for a stored note and writes the outcome back. */
+  const syncStoredMeetingNotes = async (
+    meetingId: string,
+    options: { pushFirst: boolean }
+  ): Promise<MeetingNotes> => {
+    const record = await meetingNotesStore.getRecord(meetingId);
+    const local = await meetingNotesStore.get(meetingId);
+
+    const tokens = authService.getTokens();
+    if (isOffline() || !tokens?.accessToken) {
+      return { ...local, syncState: "pending" };
+    }
+
+    const outcome = await runMeetingNotesSync(
+      {
+        content: local.content,
+        lastSyncedContent: record?.lastSyncedContent ?? null,
+        remoteUpdatedAt: record?.remoteUpdatedAt ?? null,
+      },
+      {
+        fetchRemote: () => fetchMeetingNotesFromBackend(meetingId),
+        putRemote: (content, baseUpdatedAt) =>
+          pushMeetingNotesToBackend(meetingId, content, baseUpdatedAt),
+      },
+      options
+    );
+
+    if (outcome.kind === "synced") {
+      return meetingNotesStore.save(meetingId, {
+        content: outcome.note.content,
+        updatedAt: outcome.note.updatedAt,
+        lastSyncedAt: new Date().toISOString(),
+        remoteSupported: true,
+        remoteUpdatedAt: outcome.note.updatedAt,
+        lastSyncedContent: outcome.note.content,
+        syncState: "synced",
+      });
+    }
+
+    if (outcome.kind === "unsupported") {
+      return meetingNotesStore.save(meetingId, {
+        content: local.content,
+        updatedAt: local.updatedAt,
+        remoteSupported: false,
+        syncState: "local_only",
+      });
+    }
+
+    // Keep the local copy. It may now include merged server text, in which
+    // case the server version it was merged with becomes the new base.
+    const contentChanged = outcome.local.content !== local.content;
+    return meetingNotesStore.save(meetingId, {
+      content: outcome.local.content,
+      updatedAt: contentChanged ? new Date().toISOString() : local.updatedAt,
+      remoteUpdatedAt: outcome.local.remoteUpdatedAt,
+      lastSyncedContent: outcome.local.lastSyncedContent,
+      syncState: "error",
+      syncError: outcome.reason,
+    });
+  };
+
   // Permission handlers
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.PERMISSIONS_CHECK,
@@ -1607,137 +1697,39 @@ export function registerIpcHandlers(
       _,
       meetingId: string,
       request: SaveMeetingNotesRequest
-    ): Promise<MeetingNotes> => {
-      const nowIso = new Date().toISOString();
-      const localNote = await meetingNotesStore.save(meetingId, {
-        content: request.content ?? "",
-        updatedAt: normalizeIsoTimestamp(request.updatedAt, nowIso),
-        syncState: "pending",
-      });
+    ): Promise<MeetingNotes> =>
+      withMeetingNotesLock(meetingId, async () => {
+        const nowIso = new Date().toISOString();
+        const stored = await meetingNotesStore.get(meetingId);
+        const requested = request.content ?? "";
+        // The stored note moved since the renderer last read it (a sync took
+        // in an agent append): merge instead of overwriting it.
+        const content =
+          typeof request.baseContent === "string" &&
+          request.baseContent !== stored.content
+            ? mergeNoteText({
+                local: requested,
+                remote: stored.content,
+                base: request.baseContent,
+              })
+            : requested;
 
-      const tokens = authService.getTokens();
-      if (isOffline() || !tokens?.accessToken) {
-        return {
-          ...localNote,
+        await meetingNotesStore.save(meetingId, {
+          content,
+          updatedAt: normalizeIsoTimestamp(request.updatedAt, nowIso),
           syncState: "pending",
-        };
-      }
-
-      const pushResult = await pushMeetingNotesToBackend(meetingId, {
-        content: localNote.content,
-        updatedAt: localNote.updatedAt,
-      });
-
-      if (pushResult.kind === "unsupported") {
-        return meetingNotesStore.save(meetingId, {
-          content: localNote.content,
-          updatedAt: localNote.updatedAt,
-          lastSyncedAt: localNote.lastSyncedAt,
-          remoteSupported: false,
-          syncState: "local_only",
         });
-      }
 
-      if (pushResult.kind === "error") {
-        return {
-          ...localNote,
-          syncState: "error",
-        };
-      }
-
-      const merged = mergeMeetingNotesByUpdatedAt(localNote, pushResult.value);
-      return meetingNotesStore.save(meetingId, {
-        content: merged.content,
-        updatedAt: merged.updatedAt,
-        lastSyncedAt: new Date().toISOString(),
-        remoteSupported: true,
-        syncState: "synced",
-      });
-    }
+        return syncStoredMeetingNotes(meetingId, { pushFirst: true });
+      })
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MEETINGS_SYNC_NOTES,
-    async (_, meetingId: string): Promise<MeetingNotes> => {
-      const localNote = await meetingNotesStore.get(meetingId);
-      const tokens = authService.getTokens();
-
-      if (isOffline() || !tokens?.accessToken) {
-        return {
-          ...localNote,
-          syncState: "pending",
-        };
-      }
-
-      const remoteResult = await fetchMeetingNotesFromBackend(meetingId);
-      if (remoteResult.kind === "unsupported") {
-        return meetingNotesStore.save(meetingId, {
-          content: localNote.content,
-          updatedAt: localNote.updatedAt,
-          lastSyncedAt: localNote.lastSyncedAt,
-          remoteSupported: false,
-          syncState: "local_only",
-        });
-      }
-
-      if (remoteResult.kind === "error") {
-        return {
-          ...localNote,
-          syncState: "error",
-        };
-      }
-
-      const localTs = Date.parse(localNote.updatedAt);
-      const remoteTs = Date.parse(remoteResult.value.updatedAt);
-      const normalizedLocalTs = Number.isNaN(localTs) ? 0 : localTs;
-      const normalizedRemoteTs = Number.isNaN(remoteTs) ? 0 : remoteTs;
-      const merged = mergeMeetingNotesByUpdatedAt(
-        localNote,
-        remoteResult.value
-      );
-
-      if (normalizedRemoteTs > normalizedLocalTs) {
-        return meetingNotesStore.save(meetingId, {
-          content: merged.content,
-          updatedAt: merged.updatedAt,
-          lastSyncedAt: new Date().toISOString(),
-          remoteSupported: true,
-          syncState: "synced",
-        });
-      }
-
-      if (normalizedLocalTs > normalizedRemoteTs) {
-        const pushResult = await pushMeetingNotesToBackend(meetingId, {
-          content: localNote.content,
-          updatedAt: localNote.updatedAt,
-        });
-
-        if (pushResult.kind === "unsupported") {
-          return meetingNotesStore.save(meetingId, {
-            content: localNote.content,
-            updatedAt: localNote.updatedAt,
-            lastSyncedAt: localNote.lastSyncedAt,
-            remoteSupported: false,
-            syncState: "local_only",
-          });
-        }
-
-        if (pushResult.kind === "error") {
-          return {
-            ...localNote,
-            syncState: "error",
-          };
-        }
-      }
-
-      return meetingNotesStore.save(meetingId, {
-        content: merged.content,
-        updatedAt: merged.updatedAt,
-        lastSyncedAt: new Date().toISOString(),
-        remoteSupported: true,
-        syncState: "synced",
-      });
-    }
+    async (_, meetingId: string): Promise<MeetingNotes> =>
+      withMeetingNotesLock(meetingId, () =>
+        syncStoredMeetingNotes(meetingId, { pushFirst: false })
+      )
   );
 
   ipcHandlerRegistry.registerHandler(

@@ -186,6 +186,7 @@ import {
   shouldShowUpcomingJoinAction,
   type UpcomingMeetingContext,
 } from "@renderer/features/meetings/lib/upcoming-meeting";
+import { notifyMeetingNotesToolResult } from "@renderer/features/meetings/lib/meeting-notes-events";
 
 function formatMeetingUserLabel(
   user?: {
@@ -1039,6 +1040,7 @@ export const MeetingDetail = memo(
               flushPendingAssistantText(assistantId);
               if (event.toolResult) {
                 const toolResult = event.toolResult;
+                notifyMeetingNotesToolResult(toolResult);
                 flushSync(() => {
                   setChatMessages((prev) =>
                     applyChatStreamEvent(prev, assistantId, event, {
