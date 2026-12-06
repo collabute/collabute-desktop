@@ -139,7 +139,7 @@
     --motion-slow: 240ms;
     --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
     /* Strong ease-out for enters, exits and press feedback (never ease-in). */
-    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
 
     /* Transcript speakers */
     --speaker-self: #f6efe6;
@@ -300,8 +300,7 @@
 
   /* macOS: no custom scrollbar, so Chromium draws the native overlay
      scrollbars that appear while scrolling and follow the system setting.
-     Elsewhere: a slim thumb that shows only while the pointer is over the
-     scroller. */
+     Windows and Linux keep the slim always-visible thumb. */
   :root:not([data-platform="mac"]) ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
@@ -312,12 +311,7 @@
   }
 
   :root:not([data-platform="mac"]) ::-webkit-scrollbar-thumb {
-    @apply rounded-full;
-    background-color: transparent;
-  }
-
-  :root:not([data-platform="mac"]) :hover::-webkit-scrollbar-thumb {
-    @apply bg-muted;
+    @apply bg-muted rounded-full;
   }
 
   :root:not([data-platform="mac"]) ::-webkit-scrollbar-thumb:hover {
@@ -1205,8 +1199,7 @@
     height: 6px;
   }
 
-  :root:not([data-platform="mac"])
-    .scrollbar-thin:hover::-webkit-scrollbar-thumb {
+  :root:not([data-platform="mac"]) .scrollbar-thin::-webkit-scrollbar-thumb {
     border-radius: 9999px;
     background-color: color-mix(
       in srgb,
@@ -1507,7 +1500,7 @@
     animation: ui-surface-in var(--motion-normal) var(--ease-settle) both;
   }
   .ui-dialog[data-state="closed"] {
-    animation: ui-surface-out var(--motion-fast) var(--ease-out) both;
+    animation: ui-surface-out var(--motion-fast) var(--ease-out-strong) both;
   }
   .ui-sheet {
     --sheet-shift: 24px;
@@ -1519,13 +1512,13 @@
     animation: ui-sheet-in var(--motion-normal) var(--ease-settle) both;
   }
   .ui-sheet[data-state="closed"] {
-    animation: ui-sheet-out var(--motion-fast) var(--ease-out) both;
+    animation: ui-sheet-out var(--motion-fast) var(--ease-out-strong) both;
   }
   .ui-overlay[data-state="open"] {
     animation: ui-fade-in var(--motion-normal) ease-out both;
   }
   .ui-overlay[data-state="closed"] {
-    animation: ui-fade-out var(--motion-fast) var(--ease-out) both;
+    animation: ui-fade-out var(--motion-fast) var(--ease-out-strong) both;
   }
   .ui-popover {
     transform-origin: var(
@@ -1537,7 +1530,10 @@
     );
   }
   .ui-popover[data-state="open"] {
-    animation: ui-surface-in 150ms var(--ease-out) both;
+    animation: ui-surface-in 150ms var(--ease-out-strong) both;
+  }
+  .ui-popover[data-state="closed"] {
+    animation: ui-surface-out var(--motion-fast) var(--ease-out-strong) both;
   }
   /* Menus and selects behave like NSMenu: they appear at once and fade out
      quickly. They're opened tens of times a day; a scale-in is just lag. */
@@ -1552,9 +1548,6 @@
   .ui-instant[data-state="closed"] {
     animation: none;
   }
-  .ui-popover[data-state="closed"] {
-    animation: ui-surface-out var(--motion-fast) var(--ease-out) both;
-  }
   .ui-skeleton {
     background: var(--muted);
     animation: ui-breathe 1.8s ease-in-out infinite;
@@ -1565,7 +1558,7 @@
       border-color 100ms ease,
       color 100ms ease,
       box-shadow 100ms ease,
-      transform 160ms var(--ease-out);
+      transform 160ms var(--ease-out-strong);
   }
   .ui-button:active:not(:disabled):not([aria-disabled="true"]) {
     transform: scale(0.97);

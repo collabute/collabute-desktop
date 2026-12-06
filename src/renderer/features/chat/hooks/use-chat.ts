@@ -474,8 +474,14 @@ export function useChat({
 
       saveMacAgentJobAnchors(sessionId, macAgentJobAnchors);
 
+      const activeSessionBeforeSync = homeActiveSessionIdRef.current;
       await homeSessionSyncRef.current!.sync(sessionId, persistableMessages);
-      homeActiveSessionIdRef.current = sessionId;
+      // Saves can finish after the user has moved on (they run in the
+      // background when leaving Home). If the active session was cleared or
+      // switched meanwhile, e.g. this chat was deleted, leave it alone.
+      if (homeActiveSessionIdRef.current === activeSessionBeforeSync) {
+        homeActiveSessionIdRef.current = sessionId;
+      }
     },
     [flushPendingAssistantText]
   );

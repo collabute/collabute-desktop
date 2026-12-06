@@ -576,7 +576,7 @@ export function DictationSettings() {
                     <HugeiconsIcon
                       icon={Copy01Icon}
                       className={cn(
-                        "col-start-1 row-start-1 size-3.5 transition-[opacity,scale] duration-200 ease-[var(--ease-out)]",
+                        "col-start-1 row-start-1 size-3.5 transition-[opacity,scale] duration-200 ease-[var(--ease-out-strong)]",
                         copiedId === entry.id
                           ? "scale-75 opacity-0"
                           : "scale-100 opacity-100"
@@ -585,7 +585,7 @@ export function DictationSettings() {
                     <HugeiconsIcon
                       icon={Tick02Icon}
                       className={cn(
-                        "col-start-1 row-start-1 size-3.5 text-[var(--tone-mint)] transition-[opacity,scale] duration-200 ease-[var(--ease-out)]",
+                        "col-start-1 row-start-1 size-3.5 text-[var(--tone-mint)] transition-[opacity,scale] duration-200 ease-[var(--ease-out-strong)]",
                         copiedId === entry.id
                           ? "scale-100 opacity-100"
                           : "scale-75 opacity-0"

@@ -301,7 +301,7 @@ export function App() {
   // The first screen after launch keeps its entrance; after that, pages swap
   // instantly.
   const launchViewRef = useRef(activeView);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (activeView !== launchViewRef.current) {
       markAppSettled();
     }
@@ -1909,7 +1909,8 @@ export function App() {
       if (activeView === "home" && view !== "home") {
         // Switch right away, like a native app; the chat saves in the
         // background. finalizeHomeChatSession snapshots the messages
-        // synchronously, and nothing here clears them, so nothing races it.
+        // synchronously, and persistHomeChatSessionToServer won't re-point
+        // the active session if it was cleared meanwhile (e.g. chat deleted).
         void finalizeHomeChatSession().then(invalidateHomeChatSessions);
       }
 
