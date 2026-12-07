@@ -1411,11 +1411,11 @@ const collabuteAPI = {
     getState: (): Promise<LiveCueViewState> =>
       ipcRenderer.invoke(IPC_CHANNELS.LIVE_CUE_GET),
 
-    dismiss: (persist?: boolean): Promise<LiveCueViewState> =>
-      ipcRenderer.invoke(IPC_CHANNELS.LIVE_CUE_DISMISS, persist),
+    dismiss: (): Promise<LiveCueViewState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LIVE_CUE_DISMISS),
 
-    dispatch: (): Promise<DetectedActionDispatchResponse> =>
-      ipcRenderer.invoke(IPC_CHANNELS.LIVE_CUE_DISPATCH),
+    save: (cueId: string, label?: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LIVE_CUE_SAVE, cueId, label),
 
     requestCatchUp: (): Promise<LiveCueViewState> =>
       ipcRenderer.invoke(IPC_CHANNELS.LIVE_CUE_REQUEST_CATCH_UP),

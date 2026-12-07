@@ -10,6 +10,8 @@ import type {
   EndMeetingResponse,
   AddParticipantRequest,
   Participant,
+  LiveMomentsRequest,
+  LiveMomentsResponse,
 } from "../../../shared/types";
 
 interface QuickStartRequest {
@@ -213,17 +215,15 @@ export class MeetingApiClient {
     );
   }
 
-  async judgeLiveCoach(input: {
-    meetingId: string;
-    utterance: string;
-  }): Promise<{
-    offer: boolean;
-    noul: number | null;
-    source: "typesafe" | "fallback";
-  }> {
-    return this.request("/api/ai/live-coach/judge", {
+  /** Important moments (or a recap) from the live transcript window. */
+  async liveMoments(
+    request: LiveMomentsRequest
+  ): Promise<LiveMomentsResponse> {
+    return this.request("/api/ai/live-moments", {
       method: "POST",
-      body: JSON.stringify(input),
+      body: JSON.stringify(request),
+      // A hung review would block the next one (and a recap would spin).
+      signal: AbortSignal.timeout(15_000),
     });
   }
 

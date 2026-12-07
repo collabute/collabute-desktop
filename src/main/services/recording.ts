@@ -157,13 +157,6 @@ export class RecordingService {
     };
   }
 
-  getCalendarAttendeeDetails(): Array<{
-    email: string;
-    displayName?: string | null;
-  }> {
-    return [...this.calendarAttendeeDetails];
-  }
-
   /**
    * Granola-style end gate: recent mic/system speech means the call is still live.
    * Uses the same Screen Recording–backed system audio stream we already capture.
