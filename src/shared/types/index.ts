@@ -2963,7 +2963,7 @@ export type LiveMomentKind =
   | "concern"
   | "key_point";
 
-export type LiveHealthCode = "no_system_audio" | "no_mic" | "calendar_ending";
+export type LiveHealthCode = "no_system_audio" | "calendar_ending";
 
 export interface LiveCue {
   id: string;

@@ -274,7 +274,8 @@ describe("LiveCueEngine", () => {
       pending: false,
       lines: ["Sara sends the quote Friday"],
     });
-    expect(engine.getSaveTarget()).toEqual({
+    const recapId = engine.getViewState().cue?.id ?? "";
+    expect(engine.claimSave(recapId)).toEqual({
       meetingId: "m1",
       lines: ["Sara sends the quote Friday"],
     });
@@ -314,19 +315,56 @@ describe("LiveCueEngine", () => {
     expect(engine.getViewState().cue?.lines).toEqual([LIVE_RECAP_FAILED]);
   });
 
-  it("gives the Save button a labeled note line", async () => {
+  it("saves only the clicked cue, once", async () => {
     const { engine } = setup(async () => ({
       moments: [
         { kind: "decision", title: "Annual plan", speaker: "Sara", quote: "x" },
       ],
       recap: [],
     }));
-    expect(engine.getSaveTarget("Decision")).toBeNull();
+    expect(engine.claimSave("moment:annual plan", "Decision")).toBeNull();
     engine.ingestTranscript(line(LONG));
     await settle();
-    expect(engine.getSaveTarget("Decision")).toEqual({
+    const id = engine.getViewState().cue?.id ?? "";
+    expect(engine.claimSave("moment:something else", "Decision")).toBeNull();
+    expect(engine.claimSave(id, "Decision")).toEqual({
       meetingId: "m1",
       lines: ["Decision: Annual plan (Sara)"],
     });
+    expect(engine.claimSave(id, "Decision")).toBeNull();
+    engine.releaseSave(id);
+    expect(engine.claimSave(id, "Decision")).not.toBeNull();
+  });
+
+  it("does not bring back a saved moment after a preempt", async () => {
+    const { engine } = setup(async () => ({
+      moments: [
+        { kind: "decision", title: "Annual plan", speaker: "Sara", quote: "x" },
+      ],
+      recap: [],
+    }));
+    engine.ingestRecordingState(recordingState());
+    engine.ingestTranscript(line(LONG));
+    await settle();
+    const id = engine.getViewState().cue?.id ?? "";
+    engine.claimSave(id);
+    engine.requestCatchUp();
+    await settle();
+    engine.dismissCurrent();
+    expect(engine.getViewState().cue).toBeNull();
+  });
+
+  it("keeps a corrected line reviewed so later lines aren't resent", async () => {
+    const { engine, requests, advance } = setup();
+    const first = line(LONG);
+    engine.ingestTranscript(first);
+    await settle();
+    engine.ingestTranscript({ ...first, text: `${LONG} indeed` });
+    engine.ingestTranscript(line(LONG));
+    advance(LIVE_MOMENTS_MIN_INTERVAL_MS);
+    engine.ingestRecordingState(recordingState());
+    await settle();
+    expect(requests).toHaveLength(2);
+    expect(requests[1].newFrom).toBe(1);
   });
 });

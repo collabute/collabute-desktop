@@ -78,14 +78,15 @@ describe("live health", () => {
         lastSystemSpeechAt: null,
       })
     ).toEqual(["no_system_audio"]);
+    // A muted listener is normal: a silent mic is never reported.
     expect(
       deriveLiveHealthCodes({
         ...base,
-        now,
+        now: now * 10,
         lastMicSpeechAt: null,
         lastSystemSpeechAt: 5_000,
       })
-    ).toEqual(["no_mic"]);
+    ).toEqual([]);
   });
 
   it("skips missing system audio in a meeting room", () => {
@@ -272,7 +273,7 @@ describe("saving to notes", () => {
         pending: true,
       })
     ).toEqual([]);
-    expect(liveCueNoteLines(healthCueFromCode("no_mic"))).toEqual([]);
+    expect(liveCueNoteLines(healthCueFromCode("calendar_ending"))).toEqual([]);
   });
 
   it("appends bullets, continuing a list and spacing after prose", () => {

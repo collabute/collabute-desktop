@@ -43,17 +43,9 @@ export default defineTranslations({
     fa: "صدای طرف مقابل نمی‌آید",
     ar: "لا نسمع الطرف الآخر",
   },
-  "Not hearing your mic": {
-    fa: "صدای میکروفون شما نمی‌آید",
-    ar: "لا نسمع الميكروفون لديك",
-  },
   "If they're talking, check system audio access": {
     fa: "اگر صحبت می‌کنند، دسترسی صدای سیستم را بررسی کنید",
     ar: "إن كانوا يتحدثون، فتحقق من إذن صوت النظام",
-  },
-  "If you're talking, check the input device": {
-    fa: "اگر صحبت می‌کنید، دستگاه ورودی را بررسی کنید",
-    ar: "إن كنت تتحدث، فتحقق من جهاز الإدخال",
   },
   "Calendar ends in 2 min": {
     fa: "تقویم تا ۲ دقیقه دیگر تمام می‌شود",

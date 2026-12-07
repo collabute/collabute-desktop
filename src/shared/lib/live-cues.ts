@@ -60,23 +60,22 @@ export const LIVE_RECAP_WINDOW_CHARS = 9_000;
 export const LIVE_RECAP_MIN_ELAPSED_S = 60;
 
 /**
- * A channel that has carried no speech at all this long, while the other
- * one has, is a capture problem. Turn-taking never trips it: one person
- * talking for a minute is a normal call.
+ * System audio that carried no speech at all this long, while the mic did,
+ * is a capture problem. Turn-taking never trips it: one person talking for
+ * a minute is a normal call. A silent mic is not reported: a muted listener
+ * is normal too.
  */
 export const LIVE_HEALTH_SILENT_CHANNEL_MS = 3 * 60_000;
 export const LIVE_CUE_CALENDAR_WARN_MS = 2 * 60_000;
 
 export const LIVE_HEALTH_COPY: Record<LiveHealthCode, string> = {
   no_system_audio: "Not hearing the other side",
-  no_mic: "Not hearing your mic",
   calendar_ending: "Calendar ends in 2 min",
 };
 
 /** Second line under a health cue: what to do about it. */
 export const LIVE_HEALTH_HINT: Record<LiveHealthCode, string | null> = {
   no_system_audio: "If they're talking, check system audio access",
-  no_mic: "If you're talking, check the input device",
   calendar_ending: null,
 };
 
@@ -165,13 +164,6 @@ export function deriveLiveHealthCodes(input: {
     input.lastMicSpeechAt !== null
   ) {
     codes.push("no_system_audio");
-  }
-  if (
-    longEnough &&
-    input.lastMicSpeechAt === null &&
-    input.lastSystemSpeechAt !== null
-  ) {
-    codes.push("no_mic");
   }
 
   if (input.scheduledEnd) {

@@ -261,10 +261,12 @@ export function registerIpcHandlers(
     onLiveCueDismiss?: () => LiveCueViewState;
     onLiveCueRequestCatchUp?: () => LiveCueViewState;
     onLiveCueSetCollapseHeld?: (held: boolean) => void;
-    /** The current cue's notes lines, for its Save button. */
-    onLiveCueSaveTarget?: (
+    /** Claims the clicked cue's notes lines; null if it is gone or saved. */
+    onLiveCueClaimSave?: (
+      cueId: string,
       label?: string
     ) => { meetingId: string; lines: string[] } | null;
+    onLiveCueReleaseSave?: (cueId: string) => void;
     onMeetingPromptStartRecording?: (input?: {
       eventId?: string;
       title?: string;
@@ -1123,8 +1125,14 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.LIVE_CUE_SAVE,
-    async (_, label?: string): Promise<{ success: boolean }> => {
-      const target = options?.onLiveCueSaveTarget?.(
+    async (
+      _,
+      cueId: unknown,
+      label?: unknown
+    ): Promise<{ success: boolean }> => {
+      if (typeof cueId !== "string") return { success: false };
+      const target = options?.onLiveCueClaimSave?.(
+        cueId,
         typeof label === "string" ? label.slice(0, 40) : undefined
       );
       if (!target) return { success: false };
@@ -1141,10 +1149,13 @@ export function registerIpcHandlers(
         });
         return syncStoredMeetingNotes(target.meetingId, { pushFirst: true });
       });
-      // A failed push stays queued locally and syncs later.
-      return {
-        success: !(saved.syncState === "error" && saved.syncError === "too_large"),
-      };
+      // A failed push stays queued locally and syncs later; only a note
+      // that is over the size cap really failed.
+      const success = !(
+        saved.syncState === "error" && saved.syncError === "too_large"
+      );
+      if (!success) options?.onLiveCueReleaseSave?.(cueId);
+      return { success };
     }
   );
 

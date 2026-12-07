@@ -66,6 +66,8 @@ export class LiveCueEngine {
   private queue: LiveCue[] = [];
   private current: LiveCue | null = null;
   private readonly seenIds = new Set<string>();
+  /** Cues already written to notes: never offered again. */
+  private readonly savedIds = new Set<string>();
   private readonly queuedAt = new Map<string, number>();
   private entries: Entry[] = [];
   private shownTitles: string[] = [];
@@ -123,6 +125,7 @@ export class LiveCueEngine {
     this.queue = [];
     this.current = null;
     this.seenIds.clear();
+    this.savedIds.clear();
     this.queuedAt.clear();
     this.entries = [];
     this.shownTitles = [];
@@ -178,13 +181,9 @@ export class LiveCueEngine {
         this.entries.splice(0, this.entries.length - ENTRY_CAP);
       }
     } else {
-      const entry = this.entries[index];
-      const changed = entry.segment.text.trim() !== segment.text.trim();
-      this.entries[index] = {
-        ...entry,
-        segment,
-        reviewed: entry.reviewed && !changed,
-      };
+      // A corrected line keeps its reviewed state: re-marking it would send
+      // every later line as new again.
+      this.entries[index] = { ...this.entries[index], segment };
     }
     this.maybeReview();
   }
@@ -209,14 +208,25 @@ export class LiveCueEngine {
   }
 
   /** What the current cue's Save button writes to the meeting notes. */
-  getSaveTarget(
+  /**
+   * Claims the cue the user clicked Save on. Null when that cue is no longer
+   * the one on screen or was saved already, so a click never writes another
+   * cue or the same bullet twice. Call releaseSave if the write fails.
+   */
+  claimSave(
+    cueId: string,
     label?: string | null
   ): { meetingId: string; lines: string[] } | null {
-    if (!this.session || !this.current) return null;
+    if (!this.session || !this.current || this.current.id !== cueId) return null;
+    if (this.savedIds.has(cueId)) return null;
     const lines = liveCueNoteLines(this.current, label);
-    return lines.length > 0
-      ? { meetingId: this.session.meetingId, lines }
-      : null;
+    if (lines.length === 0) return null;
+    this.savedIds.add(cueId);
+    return { meetingId: this.session.meetingId, lines };
+  }
+
+  releaseSave(cueId: string): void {
+    this.savedIds.delete(cueId);
   }
 
   /** "What did I miss": a short recap of the last few minutes. */
@@ -370,7 +380,11 @@ export class LiveCueEngine {
   private showNow(cue: LiveCue): void {
     const displaced = this.current;
     this.clearCollapseTimer();
-    if (displaced && displaced.kind !== "recap") {
+    if (
+      displaced &&
+      displaced.kind !== "recap" &&
+      !this.savedIds.has(displaced.id)
+    ) {
       this.queue = enqueueLiveCue(
         this.queue.filter((item) => item.id !== displaced.id),
         cue,
@@ -403,6 +417,9 @@ export class LiveCueEngine {
     this.queue = queued.queue;
     if (queued.accepted) {
       this.queuedAt.set(cue.id, this.now());
+      for (const id of [...this.queuedAt.keys()]) {
+        if (!this.queue.some((item) => item.id === id)) this.queuedAt.delete(id);
+      }
       this.emit();
     }
   }
@@ -415,14 +432,7 @@ export class LiveCueEngine {
       const candidate = this.queue.shift() as LiveCue;
       const at = this.queuedAt.get(candidate.id);
       this.queuedAt.delete(candidate.id);
-      // A moment that sat behind others for minutes is no longer news.
-      if (
-        candidate.kind === "moment" &&
-        at !== undefined &&
-        now - at > LIVE_CUE_STALE_MS
-      ) {
-        continue;
-      }
+      if (this.isStale(candidate, at, now)) continue;
       next = candidate;
       break;
     }
@@ -431,6 +441,19 @@ export class LiveCueEngine {
       this.seenIds.add(this.current.id);
       this.armCollapseTimer();
     }
+  }
+
+  /** A queued cue that is no longer news, or no longer true. */
+  private isStale(cue: LiveCue, queuedAt: number | undefined, now: number): boolean {
+    if (this.savedIds.has(cue.id)) return true;
+    if (cue.kind === "recap") return false;
+    if (cue.healthCode === "calendar_ending") {
+      const end = this.session?.scheduledEnd
+        ? new Date(this.session.scheduledEnd).getTime()
+        : Number.NaN;
+      if (Number.isFinite(end) && now >= end) return true;
+    }
+    return queuedAt !== undefined && now - queuedAt > LIVE_CUE_STALE_MS;
   }
 
   private armCollapseTimer(): void {

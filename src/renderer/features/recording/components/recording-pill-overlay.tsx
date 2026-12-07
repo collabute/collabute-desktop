@@ -89,8 +89,6 @@ function healthCueTitle(code: LiveHealthCode): string {
   switch (code) {
     case "no_system_audio":
       return t("Not hearing the other side");
-    case "no_mic":
-      return t("Not hearing your mic");
     case "calendar_ending":
       return t("Calendar ends in 2 min");
   }
@@ -100,8 +98,6 @@ function healthCueHint(code: LiveHealthCode): string | null {
   switch (code) {
     case "no_system_audio":
       return t("If they're talking, check system audio access");
-    case "no_mic":
-      return t("If you're talking, check the input device");
     default:
       return null;
   }
@@ -522,10 +518,7 @@ export function RecordingPillOverlay() {
       setRecording(state);
     });
     const unsubCues = window.collabute.liveCues.onChanged((state) => {
-      setCueState((previous) => {
-        if (previous.cue?.id !== state.cue?.id) setFeedback(null);
-        return state;
-      });
+      setCueState(state);
     });
 
     return () => {
@@ -615,6 +608,11 @@ export function RecordingPillOverlay() {
     await window.collabute.ui.dismissRecordingPill();
   };
 
+  const cueId = cue?.id ?? null;
+  useEffect(() => {
+    setFeedback(null);
+  }, [cueId]);
+
   const handleDismissCue = useCallback(async () => {
     setFeedback(null);
     const next = await window.collabute.liveCues.dismiss();
@@ -628,7 +626,7 @@ export function RecordingPillOverlay() {
     try {
       const label = cue.momentKind ? momentLabel(cue.momentKind) : undefined;
       const result = await window.collabute.liveCues
-        .save(label)
+        .save(savedId, label)
         .catch(() => ({ success: false }));
       if (!result.success) {
         setFeedback({ tone: "error", message: t("Couldn't save to notes") });
@@ -1012,9 +1010,9 @@ function LiveCueBody({
           {feedback.message}
         </p>
       ) : null}
-      {!saved && !cue.pending ? (
+      {!saved ? (
         <div className="flex items-center justify-center gap-1.5 pt-1">
-          {showSave ? (
+          {showSave && !cue.pending ? (
             <button
               type="button"
               className="ui-button ui-focus-target inline-flex h-6 items-center rounded-full border border-foreground/20 bg-foreground/10 px-2.5 text-caption font-semibold text-foreground hover:bg-foreground/15 disabled:opacity-70"

@@ -651,7 +651,7 @@ export interface CollabuteAPI {
     getState: () => Promise<LiveCueViewState>;
     dismiss: () => Promise<LiveCueViewState>;
     /** Adds the current cue to this meeting's notes. */
-    save: (label?: string) => Promise<{ success: boolean }>;
+    save: (cueId: string, label?: string) => Promise<{ success: boolean }>;
     requestCatchUp: () => Promise<LiveCueViewState>;
     setCollapseHeld: (held: boolean) => Promise<{ success: boolean }>;
     onChanged: (callback: (state: LiveCueViewState) => void) => UnsubscribeFn;

@@ -222,6 +222,8 @@ export class MeetingApiClient {
     return this.request("/api/ai/live-moments", {
       method: "POST",
       body: JSON.stringify(request),
+      // A hung review would block the next one (and a recap would spin).
+      signal: AbortSignal.timeout(15_000),
     });
   }
 

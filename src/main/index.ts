@@ -3608,8 +3608,9 @@ class CollabuteApp {
           this.decorateLiveCueView(this.liveCueEngine.getViewState()),
         onLiveCueDismiss: () =>
           this.decorateLiveCueView(this.liveCueEngine.dismissCurrent()),
-        onLiveCueSaveTarget: (label) =>
-          this.liveCueEngine.getSaveTarget(label),
+        onLiveCueClaimSave: (cueId, label) =>
+          this.liveCueEngine.claimSave(cueId, label),
+        onLiveCueReleaseSave: (cueId) => this.liveCueEngine.releaseSave(cueId),
         onLiveCueRequestCatchUp: () =>
           this.decorateLiveCueView(this.liveCueEngine.requestCatchUp()),
         onLiveCueSetCollapseHeld: (held) => {
