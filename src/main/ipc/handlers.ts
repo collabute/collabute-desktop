@@ -199,6 +199,7 @@ import {
   type PersonalOnboardingCompleteResult,
 } from "../../shared/lib/onboarding";
 import { QAClient } from "../services/api/qa-client";
+import { appendNoteBullets } from "../../shared/lib/live-cues";
 import { ChatClient } from "../services/api/chat-client";
 import { ChatRequestRegistry } from "../services/api/chat-request-registry";
 import { OAuthCallbackServer } from "../services/oauth-callback-server";
@@ -257,12 +258,13 @@ export function registerIpcHandlers(
     onRecordingPillDragMove?: (position: { x: number; y: number }) => void;
     onRecordingPillSnapEdge?: () => void;
     onLiveCueGet?: () => LiveCueViewState;
-    onLiveCueDismiss?: (persist?: boolean) => LiveCueViewState;
+    onLiveCueDismiss?: () => LiveCueViewState;
     onLiveCueRequestCatchUp?: () => LiveCueViewState;
     onLiveCueSetCollapseHeld?: (held: boolean) => void;
-    onLiveCueDispatch?: () =>
-      | Promise<DetectedActionDispatchResponse>
-      | DetectedActionDispatchResponse;
+    /** The current cue's notes lines, for its Save button. */
+    onLiveCueSaveTarget?: (
+      label?: string
+    ) => { meetingId: string; lines: string[] } | null;
     onMeetingPromptStartRecording?: (input?: {
       eventId?: string;
       title?: string;
@@ -1098,54 +1100,53 @@ export function registerIpcHandlers(
     }
   );
 
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LIVE_CUE_GET, () => {
-    return (
-      options?.onLiveCueGet?.() ?? {
-        cue: null,
-        canRequestCatchUp: false,
-        feedback: null,
-        edge: "bottom" as const,
-      }
-    );
+  const emptyLiveCueView = (): LiveCueViewState => ({
+    cue: null,
+    canRequestCatchUp: false,
+    edge: "bottom",
   });
 
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.LIVE_CUE_DISMISS,
-    (_, persist?: boolean) => {
-      return (
-        options?.onLiveCueDismiss?.(persist) ?? {
-          cue: null,
-          canRequestCatchUp: false,
-          feedback: null,
-          edge: "bottom" as const,
-        }
-      );
-    }
-  );
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LIVE_CUE_GET, () => {
+    return options?.onLiveCueGet?.() ?? emptyLiveCueView();
+  });
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LIVE_CUE_DISMISS, () => {
+    return options?.onLiveCueDismiss?.() ?? emptyLiveCueView();
+  });
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.LIVE_CUE_REQUEST_CATCH_UP,
     () => {
-      return (
-        options?.onLiveCueRequestCatchUp?.() ?? {
-          cue: null,
-          canRequestCatchUp: false,
-          feedback: null,
-          edge: "bottom" as const,
-        }
-      );
+      return options?.onLiveCueRequestCatchUp?.() ?? emptyLiveCueView();
     }
   );
 
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LIVE_CUE_DISPATCH, () => {
-    return (
-      options?.onLiveCueDispatch?.() ?? {
-        success: false,
-        status: "PENDING" as const,
-        error: "Live cues are unavailable",
-      }
-    );
-  });
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.LIVE_CUE_SAVE,
+    async (_, label?: string): Promise<{ success: boolean }> => {
+      const target = options?.onLiveCueSaveTarget?.(
+        typeof label === "string" ? label.slice(0, 40) : undefined
+      );
+      if (!target) return { success: false };
+      // Same path as an editor save: local first, then a merge-safe push,
+      // so an open notes editor and this append never lose each other.
+      const saved = await withMeetingNotesLock(target.meetingId, async () => {
+        const stored = await meetingNotesStore.get(target.meetingId);
+        const content = appendNoteBullets(stored.content, target.lines);
+        if (content === stored.content) return stored;
+        await meetingNotesStore.save(target.meetingId, {
+          content,
+          updatedAt: new Date().toISOString(),
+          syncState: "pending",
+        });
+        return syncStoredMeetingNotes(target.meetingId, { pushFirst: true });
+      });
+      // A failed push stays queued locally and syncs later.
+      return {
+        success: !(saved.syncState === "error" && saved.syncError === "too_large"),
+      };
+    }
+  );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.LIVE_CUE_SET_COLLAPSE_HELD,

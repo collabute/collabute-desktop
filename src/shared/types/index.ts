@@ -1711,8 +1711,8 @@ export const IPC_CHANNELS = {
   LIVE_CUE_CHANGED: "live-cue:changed",
   LIVE_CUE_GET: "live-cue:get",
   LIVE_CUE_DISMISS: "live-cue:dismiss",
-  LIVE_CUE_DISPATCH: "live-cue:dispatch",
   LIVE_CUE_REQUEST_CATCH_UP: "live-cue:request-catch-up",
+  LIVE_CUE_SAVE: "live-cue:save",
   LIVE_CUE_SET_COLLAPSE_HELD: "live-cue:set-collapse-held",
   MEETING_PROMPT_SHOW: "meeting-prompt:show",
   MEETING_PROMPT_HIDE: "meeting-prompt:hide",
@@ -2950,32 +2950,66 @@ export interface DetectActionSelectionInput {
   startTime?: number | null;
 }
 
-export type LiveCueKind = "capture" | "health" | "coach" | "late_join";
+export type LiveCueKind = "moment" | "health" | "recap";
 
-export type LiveHealthCode =
-  | "mic_only"
-  | "system_only"
-  | "meeting_room"
-  | "calendar_ending";
+/** What a live moment is about. Mirrors the gateway's /api/ai/live-moments. */
+export type LiveMomentKind =
+  | "your_action"
+  | "their_action"
+  | "decision"
+  | "date"
+  | "number"
+  | "question"
+  | "concern"
+  | "key_point";
+
+export type LiveHealthCode = "no_system_audio" | "no_mic" | "calendar_ending";
 
 export interface LiveCue {
   id: string;
   kind: LiveCueKind;
   title: string;
-  quote?: string | null;
+  /** Who said it (moments). */
   footnote?: string | null;
+  /** Recap bullets. */
   lines?: string[];
-  verb?: string | null;
+  momentKind?: LiveMomentKind;
   healthCode?: LiveHealthCode;
-  action?: DetectedAction | null;
-  holdsUntilAction: boolean;
+  /** A recap still waiting for its answer. */
+  pending?: boolean;
 }
 
 export interface LiveCueViewState {
   cue: LiveCue | null;
   canRequestCatchUp: boolean;
-  feedback: { tone: "success" | "error"; message: string } | null;
   edge: RecordingPillEdge;
+}
+
+export interface LiveMomentsLine {
+  speaker: string;
+  isUser: boolean;
+  text: string;
+}
+
+export interface LiveMomentsRequest {
+  meetingId: string;
+  mode: "moments" | "recap";
+  lines: LiveMomentsLine[];
+  /** Lines before this index were reviewed already and are context only. */
+  newFrom?: number;
+  alreadyShown?: string[];
+}
+
+export interface LiveMoment {
+  kind: LiveMomentKind;
+  title: string;
+  speaker: string | null;
+  quote: string;
+}
+
+export interface LiveMomentsResponse {
+  moments: LiveMoment[];
+  recap: string[];
 }
 
 export interface RecordingPillBounds {

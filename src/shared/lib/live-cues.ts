@@ -1,32 +1,99 @@
 import type {
-  DetectedAction,
-  DetectedActionKind,
   LiveCue,
   LiveCueKind,
   LiveCueViewState,
   LiveHealthCode,
+  LiveMoment,
+  LiveMomentKind,
+  LiveMomentsLine,
   MeetingMode,
   RecordingPillBounds,
   RecordingPillEdge,
   TranscriptSegment,
 } from "../types";
-import { dedupeDetectedActions } from "./detected-action-dedupe";
 
+/**
+ * The pill under a recording surfaces what matters in the meeting: asks,
+ * promises, decisions, dates, figures, open questions and concerns. The
+ * gateway's /api/ai/live-moments finds them in the recent transcript; this
+ * file holds the pure rules around it (when to ask, what to send, how cues
+ * queue) plus the few recording problems worth interrupting for.
+ */
+
+/** Lower shows first. A recap was asked for, so it beats everything. */
 export const LIVE_CUE_PRIORITY: Record<LiveCueKind, number> = {
-  health: 0,
-  capture: 1,
-  coach: 2,
-  late_join: 3,
+  recap: 0,
+  health: 1,
+  moment: 2,
 };
 
-export const LIVE_CUE_QUEUE_CAP = 8;
-export const LIVE_CUE_AUTO_COLLAPSE_MS = 8_000;
-export const LIVE_CUE_ACTION_POLL_MS = 8_000;
-export const LIVE_CUE_MIC_QUIET_MS = 8_000;
-export const LIVE_CUE_HEALTH_WARMUP_MS = 20_000;
-export const LIVE_CUE_CHANNEL_STALE_MS = 20_000;
+export const LIVE_CUE_QUEUE_CAP = 6;
+
+/** How long a cue stays up before it folds away (hover holds it). */
+export const LIVE_CUE_SHOW_MS = {
+  moment: 14_000,
+  /** Something the user has to do or answer gets longer. */
+  momentForYou: 22_000,
+  health: 12_000,
+  recap: 30_000,
+} as const;
+
+/** A moment that waited this long in the queue is no longer news. */
+export const LIVE_CUE_STALE_MS = 3 * 60_000;
+
+/** Ask for moments once this many new words arrived... */
+export const LIVE_MOMENTS_MIN_WORDS = 25;
+/** ...or once a few words were followed by a pause this long. */
+export const LIVE_MOMENTS_PAUSE_MS = 12_000;
+export const LIVE_MOMENTS_PAUSE_MIN_WORDS = 6;
+/** Never ask more often than this. */
+export const LIVE_MOMENTS_MIN_INTERVAL_MS = 40_000;
+/** Context sent with the new lines. */
+export const LIVE_MOMENTS_WINDOW_LINES = 40;
+export const LIVE_MOMENTS_WINDOW_CHARS = 6_000;
+export const LIVE_MOMENTS_SHOWN_CAP = 40;
+
+/** The catch-up recap covers this much of the meeting. */
+export const LIVE_RECAP_WINDOW_MS = 5 * 60_000;
+export const LIVE_RECAP_WINDOW_CHARS = 9_000;
+/** The catch-up button shows once the meeting has run this long. */
+export const LIVE_RECAP_MIN_ELAPSED_S = 60;
+
+/**
+ * A channel that has carried no speech at all this long, while the other
+ * one has, is a capture problem. Turn-taking never trips it: one person
+ * talking for a minute is a normal call.
+ */
+export const LIVE_HEALTH_SILENT_CHANNEL_MS = 3 * 60_000;
 export const LIVE_CUE_CALENDAR_WARN_MS = 2 * 60_000;
-export const LIVE_CUE_LATE_JOIN_MS = 5 * 60_000;
+
+export const LIVE_HEALTH_COPY: Record<LiveHealthCode, string> = {
+  no_system_audio: "Not hearing the other side",
+  no_mic: "Not hearing your mic",
+  calendar_ending: "Calendar ends in 2 min",
+};
+
+/** Second line under a health cue: what to do about it. */
+export const LIVE_HEALTH_HINT: Record<LiveHealthCode, string | null> = {
+  no_system_audio: "If they're talking, check system audio access",
+  no_mic: "If you're talking, check the input device",
+  calendar_ending: null,
+};
+
+export const LIVE_MOMENT_LABEL: Record<LiveMomentKind, string> = {
+  your_action: "For you",
+  their_action: "They'll do",
+  decision: "Decision",
+  date: "Date",
+  number: "Number",
+  question: "Asked of you",
+  concern: "Concern",
+  key_point: "Key point",
+};
+
+export const LIVE_RECAP_TITLE = "Last few minutes";
+export const LIVE_RECAP_EMPTY = "Nothing important in the last few minutes";
+export const LIVE_RECAP_FAILED = "Couldn't catch up right now";
 
 /** Floor only; the renderer reports the real capsule size after mount. */
 export const RECORDING_PILL_COLLAPSED: RecordingPillBounds = {
@@ -66,128 +133,15 @@ export function parseRecordingPillEdge(value: unknown): RecordingPillEdge {
   return "bottom";
 }
 
-export const LIVE_CUE_SUCCESS_LABEL: Record<
-  Exclude<DetectedActionKind, "ASK_AI">,
-  string
-> = {
-  CREATE_TASK: "Created",
-  LOG_DECISION: "Logged",
-  SAVE_NOTE: "Saved",
-  SEND_MESSAGE: "Sent",
-  CREATE_CALENDAR_EVENT: "Scheduled",
-  CREATE_SCHEDULE: "Started",
-};
-
-export const LIVE_CUE_ACTION_VERBS: Record<DetectedActionKind, string | null> = {
-  CREATE_TASK: "Create",
-  LOG_DECISION: "Log",
-  SAVE_NOTE: "Save",
-  SEND_MESSAGE: "Send",
-  CREATE_CALENDAR_EVENT: "Schedule",
-  CREATE_SCHEDULE: "Start",
-  ASK_AI: null,
-};
-
-export const LIVE_HEALTH_COPY: Record<LiveHealthCode, string> = {
-  mic_only: "We only hear you",
-  system_only: "We only hear them",
-  meeting_room: "Meeting room — no speaker labels",
-  calendar_ending: "Calendar ends in 2 min",
-};
-
-const QUESTION_PREFIX =
-  /^(who|what|when|where|why|how|can|could|would|will|did|do|are|is|have)\b/i;
-
-export function isPillCaptureAction(action: DetectedAction): boolean {
-  return (
-    action.status === "PENDING" &&
-    action.routing === "DIRECT" &&
-    action.proposal.kind !== "ASK_AI"
-  );
-}
-
-export function selectLiveCaptureActions(
-  actions: DetectedAction[]
-): DetectedAction[] {
-  // Collapse duplicate detections first, so a dismissed or acted-on action
-  // doesn't come back as a fresh cue under another id.
-  const pending = dedupeDetectedActions(actions).filter(isPillCaptureAction);
-  const live = pending.filter((action) => action.fromLivePass);
-  return live.length > 0 ? live : pending;
-}
-
-export function captureCueFromAction(
-  action: DetectedAction,
-  footnote: string | null = null
-): LiveCue {
-  return {
-    id: `capture:${action.id}`,
-    kind: "capture",
-    title: action.proposal.title,
-    quote: action.span.quote || null,
-    footnote,
-    verb: LIVE_CUE_ACTION_VERBS[action.proposal.kind],
-    action,
-    holdsUntilAction: true,
-  };
-}
 
 export function healthCueFromCode(code: LiveHealthCode): LiveCue {
   return {
     id: `health:${code}`,
     kind: "health",
     title: LIVE_HEALTH_COPY[code],
+    footnote: LIVE_HEALTH_HINT[code],
     healthCode: code,
-    holdsUntilAction: false,
   };
-}
-
-export function isQuestionText(text: string): boolean {
-  const trimmed = text.trim();
-  if (!trimmed) return false;
-  return trimmed.includes("?") || QUESTION_PREFIX.test(trimmed);
-}
-
-export function passesCoachEligibility(input: {
-  segment: TranscriptSegment;
-  now: number;
-  lastMicSpeechAt: number | null;
-  isOneOnOne: boolean;
-  mode: MeetingMode | null;
-}): boolean {
-  if (!input.isOneOnOne) return false;
-  if (input.mode === "MEETING_ROOM") return false;
-  if (input.segment.source !== "system" || !input.segment.isFinal) return false;
-  // An empty final only clears an interim line; there is nothing to judge.
-  if (!input.segment.text.trim()) return false;
-  if (input.lastMicSpeechAt === null) return true;
-  return input.now - input.lastMicSpeechAt >= LIVE_CUE_MIC_QUIET_MS;
-}
-
-export function shouldOfferCoach(input: {
-  segment: TranscriptSegment;
-  now: number;
-  lastMicSpeechAt: number | null;
-  isOneOnOne: boolean;
-  mode: MeetingMode | null;
-}): boolean {
-  return passesCoachEligibility(input) && isQuestionText(input.segment.text);
-}
-
-export function findAttachedCoachAction(
-  segment: TranscriptSegment,
-  actions: DetectedAction[]
-): DetectedAction | null {
-  const eligible = selectLiveCaptureActions(actions);
-  const bySegment = eligible.find(
-    (action) => action.span.segmentId === segment.id
-  );
-  if (bySegment) return bySegment;
-  const snippet = segment.text.trim();
-  if (snippet.length < 8) return null;
-  return (
-    eligible.find((action) => action.span.quote.includes(snippet)) ?? null
-  );
 }
 
 export function deriveLiveHealthCodes(input: {
@@ -199,20 +153,25 @@ export function deriveLiveHealthCodes(input: {
   scheduledEnd: string | null;
 }): LiveHealthCode[] {
   const codes: LiveHealthCode[] = [];
-  if (input.mode === "MEETING_ROOM") {
-    codes.push("meeting_room");
-  }
-
-  const warmedUp =
+  const longEnough =
     input.recordingStartedAt !== null &&
-    input.now - input.recordingStartedAt >= LIVE_CUE_HEALTH_WARMUP_MS;
-  const micRecent = isRecent(input.lastMicSpeechAt, input.now);
-  const systemRecent = isRecent(input.lastSystemSpeechAt, input.now);
+    input.now - input.recordingStartedAt >= LIVE_HEALTH_SILENT_CHANNEL_MS;
 
-  if (warmedUp && micRecent && !systemRecent) {
-    codes.push("mic_only");
-  } else if (warmedUp && systemRecent && !micRecent) {
-    codes.push("system_only");
+  // In a meeting room everyone is on the mic and system audio is silent.
+  if (
+    longEnough &&
+    input.mode !== "MEETING_ROOM" &&
+    input.lastSystemSpeechAt === null &&
+    input.lastMicSpeechAt !== null
+  ) {
+    codes.push("no_system_audio");
+  }
+  if (
+    longEnough &&
+    input.lastMicSpeechAt === null &&
+    input.lastSystemSpeechAt !== null
+  ) {
+    codes.push("no_mic");
   }
 
   if (input.scheduledEnd) {
@@ -225,115 +184,177 @@ export function deriveLiveHealthCodes(input: {
   return codes;
 }
 
-function isRecent(timestamp: number | null, now: number): boolean {
-  if (timestamp === null) return false;
-  return now - timestamp <= LIVE_CUE_CHANNEL_STALE_MS;
+export function countWords(text: string): number {
+  const trimmed = text.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
 }
 
-export function shouldAutoLateJoin(input: {
+/** Lowercase, no punctuation, single spaces: for matching titles. */
+export function normalizeMomentText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[\p{P}\p{S}]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function momentCueId(moment: Pick<LiveMoment, "title">): string {
+  return `moment:${normalizeMomentText(moment.title)}`;
+}
+
+export function isMomentForUser(kind: LiveMomentKind | undefined): boolean {
+  return kind === "your_action" || kind === "question";
+}
+
+export function momentCueFromMoment(moment: LiveMoment): LiveCue {
+  const speaker = moment.speaker?.trim();
+  return {
+    id: momentCueId(moment),
+    kind: "moment",
+    title: moment.title.trim(),
+    footnote: speaker && speaker !== "You" ? speaker : null,
+    momentKind: moment.kind,
+  };
+}
+
+export function liveCueShowMs(cue: LiveCue): number {
+  if (cue.kind === "recap") return LIVE_CUE_SHOW_MS.recap;
+  if (cue.kind === "health") return LIVE_CUE_SHOW_MS.health;
+  return isMomentForUser(cue.momentKind)
+    ? LIVE_CUE_SHOW_MS.momentForYou
+    : LIVE_CUE_SHOW_MS.moment;
+}
+
+/** "Speaker 2" for them-1; the live names map wins over a line's own name. */
+export function liveSpeakerLabel(
+  segment: Pick<
+    TranscriptSegment,
+    "speaker" | "speakerDisplayName" | "speakerNameOverride" | "source"
+  >,
+  speakerNames?: Record<string, string>
+): { speaker: string; isUser: boolean } {
+  if (segment.speaker === "me") return { speaker: "You", isUser: true };
+  const bound = segment.speakerNameOverride
+    ? undefined
+    : speakerNames?.[segment.speaker]?.trim();
+  const name = bound || segment.speakerDisplayName?.trim();
+  if (name) return { speaker: name.slice(0, 80), isUser: false };
+  if (segment.speaker.startsWith("them-")) {
+    const index = Number.parseInt(segment.speaker.slice(5), 10);
+    return {
+      speaker: Number.isNaN(index) ? "Speaker" : `Speaker ${index + 1}`,
+      isUser: false,
+    };
+  }
+  if (segment.speaker === "room") return { speaker: "Room", isUser: false };
+  return { speaker: "Speaker", isUser: false };
+}
+
+export function toLiveMomentsLine(
+  segment: TranscriptSegment,
+  speakerNames?: Record<string, string>
+): LiveMomentsLine {
+  return {
+    ...liveSpeakerLabel(segment, speakerNames),
+    text: segment.text.trim().slice(0, 1_500),
+  };
+}
+
+/**
+ * The lines to send for a moments review: the newest lines that fit the
+ * window, with `newFrom` pointing at the first one not reviewed yet.
+ * Unreviewed lines that don't fit are left out (and count as reviewed).
+ */
+export function buildMomentsWindow<T>(input: {
+  items: T[];
+  textOf: (item: T) => string;
+  isReviewed: (item: T) => boolean;
+  maxLines?: number;
+  maxChars?: number;
+}): { window: T[]; newFrom: number } {
+  const maxLines = input.maxLines ?? LIVE_MOMENTS_WINDOW_LINES;
+  const maxChars = input.maxChars ?? LIVE_MOMENTS_WINDOW_CHARS;
+  const window: T[] = [];
+  let chars = 0;
+  for (let index = input.items.length - 1; index >= 0; index -= 1) {
+    const item = input.items[index];
+    const length = Math.min(input.textOf(item).length, 1_500);
+    if (window.length >= maxLines) break;
+    if (window.length > 0 && chars + length > maxChars) break;
+    window.unshift(item);
+    chars += length;
+  }
+  const firstNew = window.findIndex((item) => !input.isReviewed(item));
+  return { window, newFrom: firstNew === -1 ? window.length : firstNew };
+}
+
+/** True when enough new talk arrived to be worth a review. */
+export function shouldReviewMoments(input: {
   now: number;
-  recordingStartedAt: number | null;
-  scheduledStart: string | null;
-  elapsedSeconds: number;
-  hasHeardSpeech: boolean;
-  alreadyAuto: boolean;
+  newWords: number;
+  lastRequestAt: number | null;
+  lastSpeechAt: number | null;
 }): boolean {
-  if (input.alreadyAuto) return false;
-  if (input.scheduledStart) {
-    const startedAt = new Date(input.scheduledStart).getTime();
-    if (
-      Number.isFinite(startedAt) &&
-      input.now - startedAt >= LIVE_CUE_LATE_JOIN_MS
-    ) {
-      return true;
-    }
+  if (input.newWords <= 0) return false;
+  if (
+    input.lastRequestAt !== null &&
+    input.now - input.lastRequestAt < LIVE_MOMENTS_MIN_INTERVAL_MS
+  ) {
+    return false;
   }
+  if (input.newWords >= LIVE_MOMENTS_MIN_WORDS) return true;
   return (
-    input.elapsedSeconds * 1000 >= LIVE_CUE_LATE_JOIN_MS &&
-    input.hasHeardSpeech
+    input.newWords >= LIVE_MOMENTS_PAUSE_MIN_WORDS &&
+    input.lastSpeechAt !== null &&
+    input.now - input.lastSpeechAt >= LIVE_MOMENTS_PAUSE_MS
   );
 }
 
-export function canRequestLateJoin(elapsedSeconds: number): boolean {
-  return elapsedSeconds * 1000 >= LIVE_CUE_LATE_JOIN_MS;
-}
-
-export function buildLateJoinLines(input: {
-  segments: TranscriptSegment[];
-  actions: DetectedAction[];
-  /** Latest live names by speaker label; they win over a line's own name. */
-  speakerNames?: Record<string, string>;
-}): string[] {
-  const speakers = uniqueSpeakers(input.segments, input.speakerNames);
-  const lastCall = [...input.actions]
-    .reverse()
-    .find(
-      (action) =>
-        action.intent === "COMMITMENT" || action.intent === "DECISION"
+/** Drops moments already shown (same or overlapping title) and repeats. */
+export function freshMoments(
+  moments: LiveMoment[],
+  shownTitles: string[]
+): LiveMoment[] {
+  const seen = shownTitles.map(normalizeMomentText).filter(Boolean);
+  const fresh: LiveMoment[] = [];
+  for (const moment of moments) {
+    const title = normalizeMomentText(moment.title ?? "");
+    if (!title) continue;
+    const repeat = seen.some(
+      (shown) => shown === title || shown.includes(title) || title.includes(shown)
     );
-  const openQuestion = input.actions.find(
-    (action) =>
-      action.intent === "OPEN_QUESTION" && action.status === "PENDING"
-  );
-
-  const lines: string[] = [];
-  if (speakers.length > 0) {
-    lines.push(`Heard ${speakers.join(", ")}`);
+    if (repeat) continue;
+    seen.push(title);
+    fresh.push(moment);
   }
-  if (lastCall) {
-    lines.push(lastCall.proposal.title);
-  }
-  if (openQuestion) {
-    lines.push(openQuestion.proposal.title);
-  }
-  return lines.length > 0 ? lines.slice(0, 3) : ["Listening — nothing to recap yet"];
+  return fresh;
 }
 
-/** Only named speakers; "Heard them, you" tells the user nothing. */
-function uniqueSpeakers(
-  segments: TranscriptSegment[],
-  speakerNames: Record<string, string> | undefined
-): string[] {
-  const names: string[] = [];
-  for (const segment of segments) {
-    if (!segment.isFinal || !segment.text.trim()) continue;
-    const bound = segment.speakerNameOverride
-      ? undefined
-      : speakerNames?.[segment.speaker]?.trim();
-    const name = bound || segment.speakerDisplayName?.trim();
-    if (!name || names.includes(name)) continue;
-    names.push(name);
-    if (names.length >= 3) break;
+/** The note lines a cue's Save button writes. `label` is already translated. */
+export function liveCueNoteLines(cue: LiveCue, label?: string | null): string[] {
+  if (cue.kind === "moment") {
+    const prefix = label?.trim() ? `${label.trim()}: ` : "";
+    const speaker = cue.footnote?.trim() ? ` (${cue.footnote.trim()})` : "";
+    return [`${prefix}${cue.title.trim()}${speaker}`];
   }
-  return names;
+  if (cue.kind === "recap" && !cue.pending) {
+    return (cue.lines ?? []).map((line) => line.trim()).filter(Boolean);
+  }
+  return [];
 }
 
-export function enrichLiveCueFootnote(input: {
-  title: string;
-  quote?: string | null;
-  attendees: Array<{ email: string; displayName?: string | null }>;
-}): string | null {
-  const haystack = `${input.title} ${input.quote ?? ""}`.toLowerCase();
-  if (!haystack.trim()) return null;
-
-  for (const attendee of input.attendees) {
-    const displayName = attendee.displayName?.trim();
-    const local = attendee.email.split("@")[0]?.replace(/[._-]+/g, " ");
-    const tokens = [displayName, local]
-      .filter((value): value is string => Boolean(value))
-      .flatMap((value) => value.split(/\s+/))
-      .map((token) => token.trim())
-      .filter((token) => token.length >= 3);
-
-    for (const token of tokens) {
-      if (haystack.includes(token.toLowerCase())) {
-        const label = displayName?.split(/\s+/)[0] ?? token;
-        return `${label} — on this call`;
-      }
-    }
-  }
-
-  return null;
+/** Appends bullets to plain-text notes; a bullet list keeps going. */
+export function appendNoteBullets(content: string, lines: string[]): string {
+  const bullets = lines
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .map((line) => `- ${line}`);
+  if (bullets.length === 0) return content;
+  const base = content.replace(/\s+$/, "");
+  if (!base) return bullets.join("\n");
+  const lastLine = base.slice(base.lastIndexOf("\n") + 1);
+  const separator = lastLine.startsWith("- ") ? "\n" : "\n\n";
+  return `${base}${separator}${bullets.join("\n")}`;
 }
 
 export function enqueueLiveCue(
@@ -352,10 +373,10 @@ export function enqueueLiveCue(
     return { queue, accepted: false };
   }
 
-  const next = [...queue, incoming].sort((left, right) => {
-    const delta = LIVE_CUE_PRIORITY[left.kind] - LIVE_CUE_PRIORITY[right.kind];
-    return delta !== 0 ? delta : 0;
-  });
+  // Stable: equal priorities keep arrival order.
+  const next = [...queue, incoming].sort(
+    (left, right) => LIVE_CUE_PRIORITY[left.kind] - LIVE_CUE_PRIORITY[right.kind]
+  );
 
   if (next.length <= LIVE_CUE_QUEUE_CAP) {
     return { queue: next, accepted: true };
@@ -369,7 +390,6 @@ export function enqueueLiveCue(
 }
 
 export function shouldPreempt(current: LiveCue, incoming: LiveCue): boolean {
-  if (current.holdsUntilAction) return false;
   return LIVE_CUE_PRIORITY[incoming.kind] < LIVE_CUE_PRIORITY[current.kind];
 }
 
@@ -379,13 +399,12 @@ export function liveCueViewKey(state: LiveCueViewState): string {
     cue?.id ?? "",
     cue?.kind ?? "",
     cue?.title ?? "",
-    cue?.quote ?? "",
     (cue?.lines ?? []).join("|"),
     cue?.footnote ?? "",
-    cue?.verb ?? "",
+    cue?.momentKind ?? "",
+    cue?.pending ? "1" : "0",
     state.canRequestCatchUp ? "1" : "0",
-    state.feedback?.tone ?? "",
-    state.feedback?.message ?? "",
+    state.edge,
   ].join("::");
 }
 
@@ -451,15 +470,4 @@ export function boundsOnRecordingPillEdge(
 
 export function shouldProtectRecordingPill(expanded: boolean): boolean {
   return expanded;
-}
-
-export function visibleCueQuote(cue: LiveCue): string | null {
-  const quote = cue.quote?.trim();
-  if (!quote) return null;
-  return quote === cue.title.trim() ? null : quote;
-}
-
-export function liveCueSuccessLabel(kind: DetectedActionKind): string {
-  if (kind === "ASK_AI") return "Done";
-  return LIVE_CUE_SUCCESS_LABEL[kind];
 }

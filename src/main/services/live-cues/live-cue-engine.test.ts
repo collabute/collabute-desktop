@@ -1,10 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import type {
-  DetectedAction,
+  LiveMomentsRequest,
+  LiveMomentsResponse,
   RecordingState,
   TranscriptSegment,
 } from "../../../shared/types";
-import { LIVE_CUE_AUTO_COLLAPSE_MS } from "../../../shared/lib/live-cues";
+import {
+  LIVE_CUE_SHOW_MS,
+  LIVE_MOMENTS_MIN_INTERVAL_MS,
+  LIVE_RECAP_EMPTY,
+  LIVE_RECAP_FAILED,
+} from "../../../shared/lib/live-cues";
 import { LiveCueEngine } from "./live-cue-engine";
 
 function recordingState(
@@ -15,7 +21,7 @@ function recordingState(
     meetingId: "m1",
     meetingName: "Standup",
     startTime: 0,
-    elapsedSeconds: 30,
+    elapsedSeconds: 120,
     isPaused: false,
     audioLevel: 0.2,
     mode: "STANDARD",
@@ -29,37 +35,48 @@ function recordingState(
   };
 }
 
-function taskAction(id = "task-1"): DetectedAction {
+let segmentSeq = 0;
+function line(
+  text: string,
+  overrides: Partial<TranscriptSegment> = {}
+): TranscriptSegment {
+  segmentSeq += 1;
   return {
-    id,
+    id: `s${segmentSeq}`,
     meetingId: "m1",
-    intent: "COMMITMENT",
+    text,
+    speaker: "them-0",
+    speakerDisplayName: "Sara",
+    startTime: segmentSeq,
+    endTime: segmentSeq + 1,
     confidence: 0.9,
-    routing: "DIRECT",
-    status: "PENDING",
-    span: {
-      segmentId: "s1",
-      startTime: 1,
-      endTime: 2,
-      quote: "I will send the deck",
-    },
-    proposal: { kind: "CREATE_TASK", title: "Send the deck" },
-    fromLivePass: true,
-    createdAt: "2026-01-01T00:00:00.000Z",
+    isFinal: true,
+    source: "system",
+    ...overrides,
   };
 }
 
-function createEngine(
-  listActions: () => Promise<DetectedAction[]> = async () => [],
-  extras: { judgeCoach?: (text: string, meetingId: string) => Promise<boolean> } = {}
+const LONG =
+  "okay so we agreed to go with the annual plan and I will send you the revised quote by Friday so you can review it";
+
+function setup(
+  respond: (
+    request: LiveMomentsRequest
+  ) => Promise<LiveMomentsResponse | null> = async () => ({
+    moments: [],
+    recap: [],
+  })
 ) {
   const timers: Array<{ id: number; callback: () => void; delay: number }> = [];
+  const requests: LiveMomentsRequest[] = [];
   let nextId = 1;
-  let now = 30_000;
+  let now = 200_000;
 
   const engine = new LiveCueEngine({
-    listActions: () => listActions(),
-    judgeCoach: extras.judgeCoach,
+    fetchMoments: (request) => {
+      requests.push(request);
+      return respond(request);
+    },
     now: () => now,
     setTimeoutFn: (callback, delay) => {
       const id = nextId;
@@ -72,224 +89,244 @@ function createEngine(
       if (index >= 0) timers.splice(index, 1);
     },
   });
+  engine.start({ meetingId: "m1", scheduledEnd: null, recordingStartedAt: 0 });
 
   return {
     engine,
-    flush: (delay?: number) => {
-      const due = timers.filter((timer) =>
-        delay === undefined ? true : timer.delay === delay
-      );
-      for (const timer of due) {
-        timer.callback();
-      }
+    requests,
+    timers,
+    advance: (ms: number) => {
+      now += ms;
     },
-    setNow: (value: number) => {
-      now = value;
+    fireTimers: () => {
+      const due = timers.splice(0, timers.length);
+      for (const timer of due) timer.callback();
     },
   };
 }
 
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 describe("LiveCueEngine", () => {
-  it("holds capture until dismiss and then shows the next cue", () => {
-    const { engine, flush } = createEngine();
-    engine.start({
-      meetingId: "m1",
-      attendees: [],
-      isOneOnOne: true,
-      scheduledStart: null,
-      scheduledEnd: null,
-      recordingStartedAt: 0,
-    });
-    engine.ingestActions([taskAction()]);
+  it("shows nothing for plain talk: no channel or catch-up noise", async () => {
+    const { engine, requests } = setup();
     engine.ingestRecordingState(
-      recordingState({
-        lastMicSpeechAt: 29_000,
-        lastSystemSpeechAt: null,
-      })
+      recordingState({ lastMicSpeechAt: 199_000, lastSystemSpeechAt: 10_000 })
     );
-
-    expect(engine.getViewState().cue?.kind).toBe("capture");
-    flush(LIVE_CUE_AUTO_COLLAPSE_MS);
-    expect(engine.getViewState().cue?.kind).toBe("capture");
-
-    engine.dismissCurrent();
-    expect(engine.getViewState().cue?.kind).toBe("health");
-    expect(engine.getCurrentAction()).toBeNull();
-  });
-
-  it("auto-collapses non-capture cues", () => {
-    const { engine, flush } = createEngine();
-    engine.start({
-      meetingId: "m1",
-      attendees: [],
-      isOneOnOne: true,
-      scheduledStart: null,
-      scheduledEnd: null,
-      recordingStartedAt: 0,
-    });
-    engine.ingestRecordingState(
-      recordingState({
-        lastMicSpeechAt: 29_000,
-        lastSystemSpeechAt: null,
-      })
-    );
-
-    expect(engine.getViewState().cue?.kind).toBe("health");
-    flush(LIVE_CUE_AUTO_COLLAPSE_MS);
+    engine.ingestTranscript(line(LONG));
+    await settle();
+    expect(requests).toHaveLength(1);
     expect(engine.getViewState().cue).toBeNull();
   });
 
-  it("offers coach on a 1:1 system question and late-join on request", () => {
-    const { engine } = createEngine();
-    engine.start({
-      meetingId: "m1",
-      attendees: [{ email: "alex@example.com", displayName: "Alex Kim" }],
-      isOneOnOne: true,
-      scheduledStart: null,
-      scheduledEnd: null,
-      recordingStartedAt: 0,
+  it("sends the window with the new lines marked and shows a moment", async () => {
+    const { engine, requests } = setup(async () => ({
+      moments: [
+        {
+          kind: "their_action",
+          title: "Sara sends the revised quote by Friday",
+          speaker: "Sara",
+          quote: "I will send you the revised quote by Friday",
+        },
+      ],
+      recap: [],
+    }));
+    engine.ingestTranscript(line("hi there", { speaker: "me", source: "microphone" }));
+    engine.ingestTranscript(line(LONG));
+    await settle();
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0].mode).toBe("moments");
+    expect(requests[0].lines[0]).toEqual({
+      speaker: "You",
+      isUser: true,
+      text: "hi there",
     });
-    engine.ingestRecordingState(
-      recordingState({ lastMicSpeechAt: 1_000, elapsedSeconds: 40 })
-    );
-
-    const asked: TranscriptSegment = {
-      id: "q1",
-      meetingId: "m1",
-      text: "Alex, can you take pricing?",
-      speaker: "them-1",
-      startTime: 12,
-      endTime: 14,
-      confidence: 0.9,
-      isFinal: true,
-      source: "system",
-    };
-    engine.ingestTranscript(asked);
-
-    expect(engine.getViewState().cue?.kind).toBe("coach");
-    expect(engine.getViewState().cue?.quote).toBeNull();
-    expect(engine.getViewState().cue?.footnote).toBe("Alex — on this call");
-
-    engine.dismissCurrent();
-    engine.ingestRecordingState(recordingState({ elapsedSeconds: 320 }));
-    expect(engine.getViewState().canRequestCatchUp).toBe(true);
-    engine.requestCatchUp();
-    expect(engine.getViewState().cue?.kind).toBe("late_join");
-    expect(engine.getViewState().cue?.lines).toEqual([
-      "Listening — nothing to recap yet",
-    ]);
-
-    engine.dismissCurrent();
-    expect(engine.getViewState().cue).toBeNull();
-    engine.requestCatchUp();
-    expect(engine.getViewState().cue?.kind).toBe("late_join");
+    expect(requests[0].newFrom).toBe(0);
+    const cue = engine.getViewState().cue;
+    expect(cue).toMatchObject({
+      kind: "moment",
+      momentKind: "their_action",
+      title: "Sara sends the revised quote by Friday",
+      footnote: "Sara",
+    });
   });
 
-  it("lets judgeCoach suppress a regex-looking question", async () => {
-    const { engine } = createEngine(async () => [], {
-      judgeCoach: async () => false,
-    });
-    engine.start({
-      meetingId: "m1",
-      attendees: [],
-      isOneOnOne: true,
-      scheduledStart: null,
-      scheduledEnd: null,
-      recordingStartedAt: 0,
-    });
-    engine.ingestRecordingState(
-      recordingState({ lastMicSpeechAt: 1_000, elapsedSeconds: 40 })
-    );
+  it("never asks again within the interval, and passes what was shown", async () => {
+    const { engine, requests, advance } = setup(async () => ({
+      moments: [
+        { kind: "decision", title: "Annual plan", speaker: "Sara", quote: "x" },
+      ],
+      recap: [],
+    }));
+    engine.ingestTranscript(line(LONG));
+    await settle();
+    engine.ingestTranscript(line(LONG));
+    await settle();
+    expect(requests).toHaveLength(1);
 
-    engine.ingestTranscript({
-      id: "q-skip",
-      meetingId: "m1",
-      text: "How are you?",
-      speaker: "them-1",
-      startTime: 12,
-      endTime: 14,
-      confidence: 0.9,
-      isFinal: true,
-      source: "system",
-    });
-    await Promise.resolve();
-
-    expect(engine.getViewState().cue).toBeNull();
+    advance(LIVE_MOMENTS_MIN_INTERVAL_MS);
+    engine.ingestTranscript(line(LONG));
+    await settle();
+    expect(requests).toHaveLength(2);
+    expect(requests[1].alreadyShown).toEqual(["Annual plan"]);
+    // Two lines were reviewed already; the two after them are new.
+    expect(requests[1].newFrom).toBe(1);
   });
 
-  it("offers coach after judgeCoach accepts a non-regex ask", async () => {
-    const { engine } = createEngine(async () => [], {
-      judgeCoach: async () => true,
-    });
-    engine.start({
-      meetingId: "m1",
-      attendees: [],
-      isOneOnOne: true,
-      scheduledStart: null,
-      scheduledEnd: null,
-      recordingStartedAt: 0,
-    });
-    engine.ingestRecordingState(
-      recordingState({ lastMicSpeechAt: 1_000, elapsedSeconds: 40 })
+  it("retries the same lines after a failed request", async () => {
+    let fail = true;
+    const { engine, requests, advance } = setup(async () =>
+      fail ? null : { moments: [], recap: [] }
     );
-
-    engine.ingestTranscript({
-      id: "q-accept",
-      meetingId: "m1",
-      text: "Walk me through the pricing change.",
-      speaker: "them-1",
-      startTime: 12,
-      endTime: 14,
-      confidence: 0.9,
-      isFinal: true,
-      source: "system",
-    });
-    await Promise.resolve();
-
-    expect(engine.getViewState().cue?.kind).toBe("coach");
-    expect(engine.getViewState().cue?.title).toBe(
-      "Walk me through the pricing change."
-    );
+    engine.ingestTranscript(line(LONG));
+    await settle();
+    fail = false;
+    advance(LIVE_MOMENTS_MIN_INTERVAL_MS);
+    engine.ingestRecordingState(recordingState());
+    await settle();
+    expect(requests).toHaveLength(2);
+    expect(requests[1].newFrom).toBe(0);
   });
 
-  it("skips unchanged ticks and holds auto-collapse while hovered", () => {
-    const { engine, flush } = createEngine();
-    let emissions = 0;
-    engine.onChange(() => {
-      emissions += 1;
-    });
-    engine.start({
-      meetingId: "m1",
-      attendees: [],
-      isOneOnOne: true,
-      scheduledStart: null,
-      scheduledEnd: null,
-      recordingStartedAt: 0,
-    });
-    engine.ingestRecordingState(
-      recordingState({
-        lastMicSpeechAt: 29_000,
-        lastSystemSpeechAt: null,
-      })
-    );
+  it("does not review while paused", async () => {
+    const { engine, requests } = setup();
+    engine.ingestRecordingState(recordingState({ status: "paused" }));
+    engine.ingestTranscript(line(LONG));
+    await settle();
+    expect(requests).toHaveLength(0);
+  });
 
-    expect(engine.getViewState().cue?.kind).toBe("health");
-    const afterHealth = emissions;
-    engine.ingestRecordingState(
-      recordingState({
-        lastMicSpeechAt: 29_000,
-        lastSystemSpeechAt: null,
-        elapsedSeconds: 31,
-      })
-    );
-    expect(emissions).toBe(afterHealth);
-
+  it("folds a moment away after its time unless hovered", async () => {
+    const { engine, timers, fireTimers } = setup(async () => ({
+      moments: [
+        { kind: "your_action", title: "Send the deck", speaker: "Sara", quote: "x" },
+      ],
+      recap: [],
+    }));
+    engine.ingestTranscript(line(LONG));
+    await settle();
+    expect(timers.at(-1)?.delay).toBe(LIVE_CUE_SHOW_MS.momentForYou);
     engine.setCollapseHeld(true);
-    flush(LIVE_CUE_AUTO_COLLAPSE_MS);
-    expect(engine.getViewState().cue?.kind).toBe("health");
-
+    expect(timers).toHaveLength(0);
     engine.setCollapseHeld(false);
-    flush(LIVE_CUE_AUTO_COLLAPSE_MS);
+    fireTimers();
     expect(engine.getViewState().cue).toBeNull();
+  });
+
+  it("drops answers that arrive after the recording stopped", async () => {
+    let resolve: (value: LiveMomentsResponse) => void = () => {};
+    const { engine } = setup(
+      () =>
+        new Promise<LiveMomentsResponse>((done) => {
+          resolve = done;
+        })
+    );
+    engine.ingestTranscript(line(LONG));
+    engine.stop();
+    resolve({
+      moments: [{ kind: "decision", title: "Late", speaker: null, quote: "x" }],
+      recap: [],
+    });
+    await settle();
+    expect(engine.getViewState().cue).toBeNull();
+  });
+
+  it("reports a silent channel once, and only after minutes", () => {
+    const { engine, advance } = setup();
+    engine.ingestRecordingState(
+      recordingState({ lastMicSpeechAt: 5_000, lastSystemSpeechAt: null })
+    );
+    expect(engine.getViewState().cue?.healthCode).toBe("no_system_audio");
+    engine.dismissCurrent();
+    advance(60_000);
+    engine.ingestRecordingState(
+      recordingState({ lastMicSpeechAt: 5_000, lastSystemSpeechAt: null })
+    );
+    expect(engine.getViewState().cue).toBeNull();
+  });
+
+  it("recaps the last few minutes on request", async () => {
+    let resolve: (value: LiveMomentsResponse) => void = () => {};
+    const { engine, requests } = setup((request) =>
+      request.mode === "recap"
+        ? new Promise<LiveMomentsResponse>((done) => {
+            resolve = done;
+          })
+        : Promise.resolve({ moments: [], recap: [] })
+    );
+    engine.ingestRecordingState(recordingState({ elapsedSeconds: 30 }));
+    expect(engine.getViewState().canRequestCatchUp).toBe(false);
+    engine.ingestRecordingState(recordingState({ elapsedSeconds: 120 }));
+    expect(engine.getViewState().canRequestCatchUp).toBe(false);
+    engine.ingestTranscript(line(LONG));
+    await settle();
+    expect(engine.getViewState().canRequestCatchUp).toBe(true);
+
+    const pending = engine.requestCatchUp();
+    expect(pending.cue).toMatchObject({ kind: "recap", pending: true });
+    expect(pending.canRequestCatchUp).toBe(false);
+    resolve({ moments: [], recap: ["Sara sends the quote Friday"] });
+    await settle();
+    expect(requests.at(-1)?.mode).toBe("recap");
+    expect(engine.getViewState().cue).toMatchObject({
+      kind: "recap",
+      pending: false,
+      lines: ["Sara sends the quote Friday"],
+    });
+    expect(engine.getSaveTarget()).toEqual({
+      meetingId: "m1",
+      lines: ["Sara sends the quote Friday"],
+    });
+  });
+
+  it("falls back to recent moments, then to plain copy", async () => {
+    let recap: string[] | null = [];
+    const { engine, advance } = setup(async (request) =>
+      request.mode === "recap"
+        ? recap === null
+          ? null
+          : { moments: [], recap }
+        : {
+            moments: [
+              { kind: "date", title: "Due Jan 15", speaker: "Sara", quote: "x" },
+            ],
+            recap: [],
+          }
+    );
+    engine.ingestRecordingState(recordingState());
+    engine.ingestTranscript(line(LONG));
+    await settle();
+    engine.requestCatchUp();
+    await settle();
+    expect(engine.getViewState().cue?.lines).toEqual(["Due Jan 15"]);
+
+    advance(10 * 60_000);
+    engine.requestCatchUp();
+    await settle();
+    // Nothing said in the last five minutes: no request, plain copy.
+    expect(engine.getViewState().cue?.lines).toEqual([LIVE_RECAP_EMPTY]);
+
+    engine.ingestTranscript(line(LONG));
+    recap = null;
+    engine.requestCatchUp();
+    await settle();
+    expect(engine.getViewState().cue?.lines).toEqual([LIVE_RECAP_FAILED]);
+  });
+
+  it("gives the Save button a labeled note line", async () => {
+    const { engine } = setup(async () => ({
+      moments: [
+        { kind: "decision", title: "Annual plan", speaker: "Sara", quote: "x" },
+      ],
+      recap: [],
+    }));
+    expect(engine.getSaveTarget("Decision")).toBeNull();
+    engine.ingestTranscript(line(LONG));
+    await settle();
+    expect(engine.getSaveTarget("Decision")).toEqual({
+      meetingId: "m1",
+      lines: ["Decision: Annual plan (Sara)"],
+    });
   });
 });

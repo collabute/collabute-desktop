@@ -71,33 +71,42 @@ describe("MeetingApiClient quickStart idempotency", () => {
     );
   });
 
-  it("posts live-coach judgments to the gateway AI route", async () => {
+  it("posts live-moment reviews to the gateway AI route", async () => {
+    const payload = {
+      moments: [
+        {
+          kind: "decision",
+          title: "Going with the annual plan",
+          speaker: "Sara",
+          quote: "let's go with annual",
+        },
+      ],
+      recap: [],
+    };
     globalThis.fetch = mock(
       async () =>
-        new Response(
-          JSON.stringify({ offer: true, noul: 0.81, source: "typesafe" }),
-          { headers: { "Content-Type": "application/json" } }
-        )
+        new Response(JSON.stringify(payload), {
+          headers: { "Content-Type": "application/json" },
+        })
     ) as typeof fetch;
     const client = new MeetingApiClient({
       baseUrl: "https://api.example.test",
       token: "access-token",
     });
+    const request = {
+      meetingId: "m1",
+      mode: "moments" as const,
+      lines: [{ speaker: "Sara", isUser: false, text: "let's go with annual" }],
+      newFrom: 0,
+      alreadyShown: [],
+    };
 
-    await expect(
-      client.judgeLiveCoach({
-        meetingId: "m1",
-        utterance: "Can you take pricing?",
-      })
-    ).resolves.toEqual({ offer: true, noul: 0.81, source: "typesafe" });
+    await expect(client.liveMoments(request)).resolves.toEqual(payload);
     expect(globalThis.fetch).toHaveBeenCalledWith(
-      "https://api.example.test/api/ai/live-coach/judge",
+      "https://api.example.test/api/ai/live-moments",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({
-          meetingId: "m1",
-          utterance: "Can you take pricing?",
-        }),
+        body: JSON.stringify(request),
       })
     );
   });

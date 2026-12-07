@@ -1,275 +1,327 @@
 import { describe, expect, it } from "bun:test";
-import type {
-  DetectedAction,
-  LiveCue,
-  TranscriptSegment,
-} from "../types";
+import type { LiveCue, LiveMoment, TranscriptSegment } from "../types";
 import {
+  appendNoteBullets,
   boundsOnRecordingPillEdge,
-  buildLateJoinLines,
-  captureCueFromAction,
+  buildMomentsWindow,
   clampRecordingPillBounds,
   deriveLiveHealthCodes,
   enqueueLiveCue,
-  enrichLiveCueFootnote,
+  freshMoments,
   healthCueFromCode,
-  isQuestionText,
   isVerticalRecordingPillEdge,
   LIVE_CUE_QUEUE_CAP,
-  passesCoachEligibility,
-  liveCueSuccessLabel,
+  LIVE_CUE_SHOW_MS,
+  LIVE_HEALTH_SILENT_CHANNEL_MS,
+  LIVE_MOMENTS_MIN_INTERVAL_MS,
+  liveCueNoteLines,
+  liveCueShowMs,
+  liveSpeakerLabel,
+  momentCueFromMoment,
   nearestRecordingPillEdge,
   RECORDING_PILL_COLLAPSED,
   RECORDING_PILL_EDGE_GAP,
   RECORDING_PILL_MAX,
-  selectLiveCaptureActions,
-  shouldAutoLateJoin,
-  shouldOfferCoach,
   shouldPreempt,
   shouldProtectRecordingPill,
-  visibleCueQuote,
+  shouldReviewMoments,
 } from "./live-cues";
 
-function action(
-  overrides: Partial<DetectedAction> & Pick<DetectedAction, "id" | "intent">
-): DetectedAction {
+function moment(overrides: Partial<LiveMoment> = {}): LiveMoment {
   return {
-    meetingId: "m1",
-    confidence: 0.9,
-    routing: "DIRECT",
-    status: "PENDING",
-    span: { segmentId: null, startTime: null, endTime: null, quote: "quote" },
-    proposal: { kind: "CREATE_TASK", title: "Follow up" },
-    createdAt: "2026-01-01T00:00:00.000Z",
+    kind: "decision",
+    title: "Going with the annual plan",
+    speaker: "Sara",
+    quote: "let's go with annual",
     ...overrides,
   };
 }
 
-function segment(
-  overrides: Partial<TranscriptSegment> = {}
-): TranscriptSegment {
-  return {
-    id: "s1",
-    meetingId: "m1",
-    text: "Can you send the deck?",
-    speaker: "them-1",
-    startTime: 1,
-    endTime: 2,
-    confidence: 0.9,
-    isFinal: true,
-    source: "system",
-    ...overrides,
-  };
+function cue(id: string, kind: LiveCue["kind"]): LiveCue {
+  return { id, kind, title: id };
 }
-
-function cue(kind: LiveCue["kind"], id = kind): LiveCue {
-  return {
-    id,
-    kind,
-    title: kind,
-    holdsUntilAction: kind === "capture",
-  };
-}
-
-describe("live cue queue", () => {
-  it("orders by health, capture, coach, late-join and dedupes", () => {
-    const seen = new Set<string>();
-    let queue: LiveCue[] = [];
-    queue = enqueueLiveCue(queue, null, cue("late_join"), seen).queue;
-    queue = enqueueLiveCue(queue, null, cue("capture"), seen).queue;
-    queue = enqueueLiveCue(queue, null, cue("health"), seen).queue;
-    queue = enqueueLiveCue(queue, null, cue("capture"), seen).queue;
-
-    expect(queue.map((item) => item.kind)).toEqual([
-      "health",
-      "capture",
-      "late_join",
-    ]);
-  });
-
-  it("caps the queue and rejects the incoming lowest-priority overflow", () => {
-    const seen = new Set<string>();
-    let queue: LiveCue[] = [];
-    for (let index = 0; index < LIVE_CUE_QUEUE_CAP; index += 1) {
-      queue = enqueueLiveCue(
-        queue,
-        null,
-        cue("health", `health-${index}`),
-        seen
-      ).queue;
-    }
-
-    const rejected = enqueueLiveCue(
-      queue,
-      null,
-      cue("late_join", "late-overflow"),
-      seen
-    );
-    expect(rejected.accepted).toBe(false);
-    expect(rejected.queue).toHaveLength(LIVE_CUE_QUEUE_CAP);
-  });
-
-  it("never preempts a capture that still needs an action", () => {
-    expect(shouldPreempt(cue("capture"), cue("health"))).toBe(false);
-    expect(shouldPreempt(cue("coach"), cue("health"))).toBe(true);
-    expect(shouldPreempt(cue("health"), cue("late_join"))).toBe(false);
-  });
-});
 
 describe("live health", () => {
-  it("waits for warmup before channel imbalance", () => {
+  const base = {
+    recordingStartedAt: 0,
+    mode: "STANDARD" as const,
+    scheduledEnd: null,
+  };
+
+  it("never fires on turn-taking: both channels heard means no cue", () => {
     expect(
       deriveLiveHealthCodes({
-        now: 10_000,
-        recordingStartedAt: 0,
-        lastMicSpeechAt: 9_000,
-        lastSystemSpeechAt: null,
-        mode: "STANDARD",
-        scheduledEnd: null,
+        ...base,
+        now: 10 * 60_000,
+        // Only the user spoke recently; the other side spoke minutes ago.
+        lastMicSpeechAt: 10 * 60_000 - 1_000,
+        lastSystemSpeechAt: 60_000,
       })
     ).toEqual([]);
   });
 
-  it("reports mic-only, meeting-room, and calendar ending", () => {
+  it("flags a channel that never carried speech, after a few minutes", () => {
+    const now = LIVE_HEALTH_SILENT_CHANNEL_MS;
     expect(
       deriveLiveHealthCodes({
-        now: 30_000,
-        recordingStartedAt: 0,
-        lastMicSpeechAt: 29_000,
+        ...base,
+        now: now - 1,
+        lastMicSpeechAt: 5_000,
         lastSystemSpeechAt: null,
-        mode: "MEETING_ROOM",
-        scheduledEnd: new Date(30_000 + 60_000).toISOString(),
       })
-    ).toEqual(["meeting_room", "mic_only", "calendar_ending"]);
-  });
-
-  it("reports system-only when only call audio is recent", () => {
+    ).toEqual([]);
     expect(
       deriveLiveHealthCodes({
-        now: 30_000,
-        recordingStartedAt: 0,
+        ...base,
+        now,
+        lastMicSpeechAt: 5_000,
+        lastSystemSpeechAt: null,
+      })
+    ).toEqual(["no_system_audio"]);
+    expect(
+      deriveLiveHealthCodes({
+        ...base,
+        now,
         lastMicSpeechAt: null,
-        lastSystemSpeechAt: 29_000,
-        mode: "STANDARD",
-        scheduledEnd: null,
+        lastSystemSpeechAt: 5_000,
       })
-    ).toEqual(["system_only"]);
-  });
-});
-
-describe("live coach", () => {
-  it("requires a 1:1 system question while the mic is quiet", () => {
-    expect(
-      shouldOfferCoach({
-        segment: segment(),
-        now: 20_000,
-        lastMicSpeechAt: 1_000,
-        isOneOnOne: true,
-        mode: "STANDARD",
-      })
-    ).toBe(true);
+    ).toEqual(["no_mic"]);
   });
 
-  it("skips meeting-room and non-questions", () => {
-    expect(isQuestionText("Sounds good.")).toBe(false);
+  it("skips missing system audio in a meeting room", () => {
     expect(
-      shouldOfferCoach({
-        segment: segment(),
-        now: 20_000,
-        lastMicSpeechAt: 1_000,
-        isOneOnOne: true,
+      deriveLiveHealthCodes({
+        ...base,
         mode: "MEETING_ROOM",
+        now: 30 * 60_000,
+        lastMicSpeechAt: 5_000,
+        lastSystemSpeechAt: null,
       })
-    ).toBe(false);
-    expect(
-      passesCoachEligibility({
-        segment: segment({ text: "Sounds good." }),
-        now: 20_000,
-        lastMicSpeechAt: 1_000,
-        isOneOnOne: true,
-        mode: "STANDARD",
-      })
-    ).toBe(true);
+    ).toEqual([]);
   });
 
-  it("skips the empty final that clears an interim line", () => {
+  it("warns two minutes before the calendar end", () => {
     expect(
-      passesCoachEligibility({
-        segment: segment({ text: "  " }),
-        now: 20_000,
-        lastMicSpeechAt: 1_000,
-        isOneOnOne: true,
-        mode: "STANDARD",
+      deriveLiveHealthCodes({
+        ...base,
+        now: Date.parse("2026-12-07T10:28:30.000Z"),
+        lastMicSpeechAt: 1,
+        lastSystemSpeechAt: 1,
+        scheduledEnd: "2026-12-07T10:30:00.000Z",
       })
-    ).toBe(false);
+    ).toEqual(["calendar_ending"]);
+  });
+
+  it("builds a health cue with a hint", () => {
+    const health = healthCueFromCode("no_system_audio");
+    expect(health.kind).toBe("health");
+    expect(health.footnote).toContain("system audio");
   });
 });
 
-describe("late join and memory", () => {
-  it("names who was heard by the voice's latest live name", () => {
-    const lines = buildLateJoinLines({
-      segments: [
-        segment({ id: "s1", speaker: "them-0", speakerDisplayName: "Omid" }),
-        segment({
-          id: "s2",
-          speaker: "them-1",
-          speakerDisplayName: "Lena",
+describe("live moments", () => {
+  it("reviews after enough words, or a pause, but never too often", () => {
+    expect(
+      shouldReviewMoments({
+        now: 100_000,
+        newWords: 30,
+        lastRequestAt: null,
+        lastSpeechAt: 100_000,
+      })
+    ).toBe(true);
+    expect(
+      shouldReviewMoments({
+        now: 100_000,
+        newWords: 30,
+        lastRequestAt: 100_000 - LIVE_MOMENTS_MIN_INTERVAL_MS + 1,
+        lastSpeechAt: 100_000,
+      })
+    ).toBe(false);
+    // A short remark waits for a pause.
+    expect(
+      shouldReviewMoments({
+        now: 100_000,
+        newWords: 8,
+        lastRequestAt: null,
+        lastSpeechAt: 99_000,
+      })
+    ).toBe(false);
+    expect(
+      shouldReviewMoments({
+        now: 100_000,
+        newWords: 8,
+        lastRequestAt: null,
+        lastSpeechAt: 80_000,
+      })
+    ).toBe(true);
+    expect(
+      shouldReviewMoments({
+        now: 100_000,
+        newWords: 0,
+        lastRequestAt: null,
+        lastSpeechAt: 0,
+      })
+    ).toBe(false);
+  });
+
+  it("windows the newest lines and points at the first unreviewed one", () => {
+    const items = Array.from({ length: 50 }, (_, index) => ({
+      text: `line ${index}`,
+      reviewed: index < 45,
+    }));
+    const { window, newFrom } = buildMomentsWindow({
+      items,
+      textOf: (item) => item.text,
+      isReviewed: (item) => item.reviewed,
+      maxLines: 10,
+    });
+    expect(window).toHaveLength(10);
+    expect(window[0].text).toBe("line 40");
+    expect(window[newFrom].text).toBe("line 45");
+
+    const long = buildMomentsWindow({
+      items: [
+        { text: "a".repeat(500), reviewed: true },
+        { text: "b".repeat(500), reviewed: false },
+      ],
+      textOf: (item) => item.text,
+      isReviewed: (item) => item.reviewed,
+      maxChars: 600,
+    });
+    expect(long.window).toHaveLength(1);
+    expect(long.newFrom).toBe(0);
+  });
+
+  it("labels the user, named voices and numbered voices", () => {
+    const segment = (
+      speaker: TranscriptSegment["speaker"],
+      extra: Partial<TranscriptSegment> = {}
+    ) => ({ speaker, source: "system" as const, ...extra });
+    expect(liveSpeakerLabel(segment("me"))).toEqual({
+      speaker: "You",
+      isUser: true,
+    });
+    expect(liveSpeakerLabel(segment("them-1"))).toEqual({
+      speaker: "Speaker 2",
+      isUser: false,
+    });
+    expect(
+      liveSpeakerLabel(segment("them-1", { speakerDisplayName: "Old" }), {
+        "them-1": "Sara",
+      }).speaker
+    ).toBe("Sara");
+    expect(
+      liveSpeakerLabel(
+        segment("them-1", {
+          speakerDisplayName: "Pinned",
           speakerNameOverride: true,
         }),
-      ],
-      actions: [],
-      speakerNames: { "them-0": "Sara", "them-1": "Diego" },
-    });
-    expect(lines).toEqual(["Heard Sara, Lena"]);
+        { "them-1": "Sara" }
+      ).speaker
+    ).toBe("Pinned");
   });
 
-  it("builds three catch-up lines and late-join gates", () => {
-    const lines = buildLateJoinLines({
-      segments: [segment({ speakerDisplayName: "Alex" })],
-      actions: [
-        action({
-          id: "a1",
-          intent: "DECISION",
-          proposal: { kind: "LOG_DECISION", title: "Ship Friday" },
-        }),
-        action({
-          id: "a2",
-          intent: "OPEN_QUESTION",
-          proposal: { kind: "SAVE_NOTE", title: "Who owns pricing?" },
-        }),
+  it("drops moments already shown, reworded overlaps and repeats", () => {
+    const fresh = freshMoments(
+      [
+        moment({ title: "Going with the annual plan!" }),
+        moment({ title: "Annual plan" }),
+        moment({ kind: "date", title: "Contract due Jan 15" }),
+        moment({ kind: "date", title: "contract due jan 15" }),
+        moment({ title: "  " }),
       ],
-    });
-    expect(lines).toEqual([
-      "Heard Alex",
-      "Ship Friday",
-      "Who owns pricing?",
-    ]);
-    expect(buildLateJoinLines({ segments: [], actions: [] })).toEqual([
-      "Listening — nothing to recap yet",
-    ]);
-    expect(
-      shouldAutoLateJoin({
-        now: 20 * 60_000,
-        recordingStartedAt: 20 * 60_000,
-        scheduledStart: new Date(0).toISOString(),
-        elapsedSeconds: 0,
-        hasHeardSpeech: false,
-        alreadyAuto: false,
-      })
-    ).toBe(true);
+      ["Going with the annual plan"]
+    );
+    expect(fresh.map((item) => item.title)).toEqual(["Contract due Jan 15"]);
   });
 
-  it("enriches a known attendee without inventing task counts", () => {
+  it("turns a moment into a cue that shows who said it", () => {
+    const fromThem = momentCueFromMoment(moment());
+    expect(fromThem).toMatchObject({
+      kind: "moment",
+      momentKind: "decision",
+      footnote: "Sara",
+    });
+    expect(momentCueFromMoment(moment({ speaker: "You" })).footnote).toBeNull();
+    expect(liveCueShowMs(fromThem)).toBe(LIVE_CUE_SHOW_MS.moment);
     expect(
-      enrichLiveCueFootnote({
-        title: "Ask Alex for the deck",
-        attendees: [{ email: "alex@example.com", displayName: "Alex Kim" }],
-      })
-    ).toBe("Alex — on this call");
+      liveCueShowMs(momentCueFromMoment(moment({ kind: "your_action" })))
+    ).toBe(LIVE_CUE_SHOW_MS.momentForYou);
   });
 });
 
-describe("pill bounds and capture filter", () => {
+describe("saving to notes", () => {
+  it("writes a labeled line for a moment and the bullets of a recap", () => {
+    expect(liveCueNoteLines(momentCueFromMoment(moment()), "Decision")).toEqual(
+      ["Decision: Going with the annual plan (Sara)"]
+    );
+    expect(
+      liveCueNoteLines({
+        id: "recap:1",
+        kind: "recap",
+        title: "Last few minutes",
+        lines: ["Sara wants a quote", " "],
+      })
+    ).toEqual(["Sara wants a quote"]);
+    expect(
+      liveCueNoteLines({
+        id: "recap:2",
+        kind: "recap",
+        title: "Last few minutes",
+        lines: [],
+        pending: true,
+      })
+    ).toEqual([]);
+    expect(liveCueNoteLines(healthCueFromCode("no_mic"))).toEqual([]);
+  });
+
+  it("appends bullets, continuing a list and spacing after prose", () => {
+    expect(appendNoteBullets("", ["One"])).toBe("- One");
+    expect(appendNoteBullets("My notes\n", ["One"])).toBe("My notes\n\n- One");
+    expect(appendNoteBullets("- One", ["Two", "Three"])).toBe(
+      "- One\n- Two\n- Three"
+    );
+    expect(appendNoteBullets("Keep", [" "])).toBe("Keep");
+  });
+});
+
+describe("live cue queue", () => {
+  it("orders recap, health, moment and dedupes", () => {
+    const seen = new Set<string>();
+    let queue: LiveCue[] = [];
+    for (const incoming of [
+      cue("m1", "moment"),
+      cue("h1", "health"),
+      cue("r1", "recap"),
+      cue("m1", "moment"),
+    ]) {
+      queue = enqueueLiveCue(queue, null, incoming, seen).queue;
+    }
+    expect(queue.map((item) => item.id)).toEqual(["r1", "h1", "m1"]);
+  });
+
+  it("caps the queue and rejects the lowest-priority overflow", () => {
+    let queue: LiveCue[] = [];
+    for (let index = 0; index < LIVE_CUE_QUEUE_CAP; index += 1) {
+      queue = enqueueLiveCue(queue, null, cue(`m${index}`, "moment"), new Set())
+        .queue;
+    }
+    const rejected = enqueueLiveCue(queue, null, cue("late", "moment"), new Set());
+    expect(rejected.accepted).toBe(false);
+    const health = enqueueLiveCue(queue, null, cue("h", "health"), new Set());
+    expect(health.accepted).toBe(true);
+    expect(health.queue[0].id).toBe("h");
+    expect(health.queue).toHaveLength(LIVE_CUE_QUEUE_CAP);
+  });
+
+  it("lets health and recap preempt a moment, not the other way", () => {
+    expect(shouldPreempt(cue("m", "moment"), cue("h", "health"))).toBe(true);
+    expect(shouldPreempt(cue("h", "health"), cue("r", "recap"))).toBe(true);
+    expect(shouldPreempt(cue("h", "health"), cue("m", "moment"))).toBe(false);
+  });
+});
+
+describe("pill bounds", () => {
   it("snaps to the four edge midpoints and grows inward", () => {
     const workArea = { x: 0, y: 25, width: 1440, height: 875 };
     expect(nearestRecordingPillEdge({ x: 720, y: 890 }, workArea)).toBe("bottom");
@@ -298,85 +350,7 @@ describe("pill bounds and capture filter", () => {
       width: 201,
       height: 81,
     });
-    expect(healthCueFromCode("mic_only").kind).toBe("health");
-    expect(visibleCueQuote({
-      id: "coach:1",
-      kind: "coach",
-      title: "Can you take pricing?",
-      quote: "Can you take pricing?",
-      holdsUntilAction: false,
-    })).toBeNull();
-    expect(liveCueSuccessLabel("CREATE_TASK")).toBe("Created");
     expect(shouldProtectRecordingPill(true)).toBe(true);
     expect(shouldProtectRecordingPill(false)).toBe(false);
-  });
-
-  it("prefers live-pass DIRECT actions and skips ASK_AI", () => {
-    const selected = selectLiveCaptureActions([
-      action({
-        id: "chat",
-        intent: "OPEN_QUESTION",
-        routing: "CHAT",
-        proposal: { kind: "ASK_AI", title: "Ask" },
-      }),
-      action({
-        id: "old",
-        intent: "COMMITMENT",
-        fromLivePass: false,
-      }),
-      action({
-        id: "live",
-        intent: "COMMITMENT",
-        fromLivePass: true,
-        proposal: { kind: "CREATE_TASK", title: "Do it" },
-      }),
-    ]);
-    expect(selected.map((item) => item.id)).toEqual(["live"]);
-    expect(captureCueFromAction(selected[0]!).verb).toBe("Create");
-    expect(healthCueFromCode("mic_only").title).toBe("We only hear you");
-  });
-
-  it("does not surface a duplicate of an action already shown", () => {
-    const first = action({
-      id: "first",
-      intent: "COMMITMENT",
-      fromLivePass: true,
-      createdAt: "2026-01-01T00:00:01.000Z",
-      proposal: { kind: "CREATE_TASK", title: "Send the deck" },
-    });
-    const duplicate = action({
-      id: "dup",
-      intent: "COMMITMENT",
-      fromLivePass: true,
-      createdAt: "2026-01-01T00:00:05.000Z",
-      proposal: { kind: "CREATE_TASK", title: "send the deck!" },
-    });
-    expect(
-      selectLiveCaptureActions([first, duplicate]).map((item) => item.id)
-    ).toEqual(["first"]);
-    expect(
-      selectLiveCaptureActions([
-        { ...first, status: "EXECUTED" },
-        duplicate,
-      ]).map((item) => item.id)
-    ).toEqual([]);
-  });
-
-  it("keeps cues for different kinds with the same title", () => {
-    const task = action({
-      id: "task",
-      intent: "COMMITMENT",
-      fromLivePass: true,
-      proposal: { kind: "CREATE_TASK", title: "Send the deck" },
-    });
-    const note = action({
-      id: "note",
-      intent: "COMMITMENT",
-      fromLivePass: true,
-      proposal: { kind: "SAVE_NOTE", title: "Send the deck" },
-    });
-    expect(
-      selectLiveCaptureActions([task, note]).map((item) => item.id)
-    ).toEqual(["task", "note"]);
   });
 });

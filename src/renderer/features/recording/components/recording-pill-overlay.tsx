@@ -17,17 +17,17 @@ import {
   type ReactNode,
 } from "react";
 import type {
-  DetectedActionKind,
   LiveCue,
   LiveCueViewState,
   LiveHealthCode,
+  LiveMomentKind,
   RecordingPillEdge,
   RecordingState,
 } from "@shared/types";
-import { KIND_DISPLAY } from "@renderer/features/meetings/lib/meeting-action-display";
 import {
   isVerticalRecordingPillEdge,
-  visibleCueQuote,
+  LIVE_RECAP_EMPTY,
+  LIVE_RECAP_FAILED,
 } from "@shared/lib/live-cues";
 import { cn } from "@renderer/lib/utils";
 import { isRtl, t } from "@renderer/lib/i18n";
@@ -39,9 +39,10 @@ const PILL_COLLAPSE_MS = 420;
 const EMPTY_CUE_STATE: LiveCueViewState = {
   cue: null,
   canRequestCatchUp: false,
-  feedback: null,
   edge: "bottom",
 };
+
+type CueFeedback = { tone: "success" | "error"; message: string } | null;
 
 /** Status row height (top/bottom edges) and status column width (left/right). */
 const STATUS_THICKNESS = 30;
@@ -81,107 +82,98 @@ function prefersReducedMotion(): boolean {
 
 /**
  * Live cues are built in main with English copy from `@shared/lib/live-cues`;
- * translate the fixed phrases here. Transcript text and action titles stay as-is.
+ * translate the fixed phrases here. Moment titles and recap lines come from
+ * the meeting itself and stay as they are.
  */
 function healthCueTitle(code: LiveHealthCode): string {
   switch (code) {
-    case "mic_only":
-      return t("We only hear you");
-    case "system_only":
-      return t("We only hear them");
-    case "meeting_room":
-      return t("Meeting room — no speaker labels");
+    case "no_system_audio":
+      return t("Not hearing the other side");
+    case "no_mic":
+      return t("Not hearing your mic");
     case "calendar_ending":
       return t("Calendar ends in 2 min");
   }
+}
+
+function healthCueHint(code: LiveHealthCode): string | null {
+  switch (code) {
+    case "no_system_audio":
+      return t("If they're talking, check system audio access");
+    case "no_mic":
+      return t("If you're talking, check the input device");
+    default:
+      return null;
+  }
+}
+
+function momentLabel(kind: LiveMomentKind): string {
+  switch (kind) {
+    case "your_action":
+      return t("For you");
+    case "their_action":
+      return t("They'll do");
+    case "decision":
+      return t("Decision");
+    case "date":
+      return t("Date");
+    case "number":
+      return t("Number");
+    case "question":
+      return t("Asked of you");
+    case "concern":
+      return t("Concern");
+    case "key_point":
+      return t("Key point");
+  }
+}
+
+/** Accent per kind: what you owe stands out, context stays quiet. */
+function momentTone(kind: LiveMomentKind): string {
+  switch (kind) {
+    case "your_action":
+    case "question":
+      return "text-[var(--tone-peach)]";
+    case "decision":
+      return "text-[var(--tone-mint)]";
+    case "concern":
+      return "text-[var(--tone-rose)]";
+    default:
+      return "text-muted-foreground";
+  }
+}
+
+function recapLine(line: string): string {
+  if (line === LIVE_RECAP_EMPTY) return t("Nothing important in the last few minutes");
+  if (line === LIVE_RECAP_FAILED) return t("Couldn't catch up right now");
+  return line;
 }
 
 function cueTitle(cue: LiveCue): string {
   if (cue.kind === "health" && cue.healthCode) {
     return healthCueTitle(cue.healthCode);
   }
-  if (cue.kind === "late_join" && cue.title === "What you missed") {
-    return t("What you missed");
-  }
+  if (cue.kind === "recap") return t("Last few minutes");
   return cue.title;
 }
 
-const HEARD_PREFIX = "Heard ";
-const ON_THIS_CALL_SUFFIX = " — on this call";
-
-function cueLateJoinLine(line: string): string {
-  if (line === "Listening — nothing to recap yet") {
-    return t("Listening — nothing to recap yet");
-  }
-  if (line.startsWith(HEARD_PREFIX)) {
-    return t("Heard {names}", { names: line.slice(HEARD_PREFIX.length) });
-  }
-  return line;
-}
-
-function cueFootnote(footnote: string): string {
-  if (footnote.endsWith(ON_THIS_CALL_SUFFIX)) {
-    return t("{name} — on this call", {
-      name: footnote.slice(0, -ON_THIS_CALL_SUFFIX.length),
-    });
-  }
-  return footnote;
-}
-
-function cueVerbLabel(verb: string): string {
-  switch (verb) {
-    case "Create":
-      return t("Create");
-    case "Log":
-      return t("Log");
-    case "Save":
-      return t("Save");
-    case "Send":
-      return t("Send");
-    case "Schedule":
-      return t("Schedule");
-    case "Start":
-      return t("Start");
-    default:
-      return verb;
-  }
-}
-
-function cueSuccessLabel(kind: DetectedActionKind): string {
-  switch (kind) {
-    case "CREATE_TASK":
-      return t("Created");
-    case "LOG_DECISION":
-      return t("Logged");
-    case "SAVE_NOTE":
-      return t("Saved");
-    case "SEND_MESSAGE":
-      return t("Sent");
-    case "CREATE_CALENDAR_EVENT":
-      return t("Scheduled");
-    case "CREATE_SCHEDULE":
-      return t("Started");
-    default:
-      return t("Done");
-  }
-}
-
 function cueEyebrow(cue: LiveCue): string | null {
-  if (cue.kind === "capture" && cue.action) {
-    return KIND_DISPLAY[cue.action.proposal.kind]?.label ?? null;
-  }
+  if (cue.kind === "moment" && cue.momentKind) return momentLabel(cue.momentKind);
+  if (cue.kind === "health") return t("Recording");
   return null;
 }
 
-function cueDismissLabel(cue: LiveCue): string {
-  return cue.kind === "capture" ? t("Dismiss") : t("Not now");
+/** Save is offered when there is something worth keeping. */
+function canSaveCue(cue: LiveCue): boolean {
+  if (cue.kind === "moment") return true;
+  if (cue.kind !== "recap" || cue.pending) return false;
+  return (cue.lines ?? []).some(
+    (line) => line !== LIVE_RECAP_EMPTY && line !== LIVE_RECAP_FAILED
+  );
 }
 
 function cueStatusLabel(cue: LiveCue): string {
-  if (cue.kind === "capture") return cueEyebrow(cue) ?? t("Capture");
-  if (cue.kind === "health") return t("Recording");
-  if (cue.kind === "coach") return t("Asked of you");
-  return t("What you missed");
+  return cueEyebrow(cue) ?? cueTitle(cue);
 }
 
 function shellAlign(edge: RecordingPillEdge): string {
@@ -461,8 +453,7 @@ export function RecordingPillOverlay() {
   const [hovered, setHovered] = useState(false);
   const [room, setRoom] = useState(false);
   const [cueState, setCueState] = useState<LiveCueViewState>(EMPTY_CUE_STATE);
-  const [localFeedback, setLocalFeedback] =
-    useState<LiveCueViewState["feedback"]>(null);
+  const [feedback, setFeedback] = useState<CueFeedback>(null);
   const hoverTimer = useRef<number | null>(null);
   const roomTimer = useRef<number | null>(null);
   const hoverGeneration = useRef(0);
@@ -531,8 +522,10 @@ export function RecordingPillOverlay() {
       setRecording(state);
     });
     const unsubCues = window.collabute.liveCues.onChanged((state) => {
-      setCueState(state);
-      setLocalFeedback(null);
+      setCueState((previous) => {
+        if (previous.cue?.id !== state.cue?.id) setFeedback(null);
+        return state;
+      });
     });
 
     return () => {
@@ -623,30 +616,31 @@ export function RecordingPillOverlay() {
   };
 
   const handleDismissCue = useCallback(async () => {
-    setLocalFeedback(null);
+    setFeedback(null);
     const next = await window.collabute.liveCues.dismiss();
     setCueState(next);
   }, []);
 
-  const handleDispatch = async () => {
-    if (cueBusy || !cue?.verb || !cue.action) return;
+  const handleSaveCue = async () => {
+    if (cueBusy || !cue || !canSaveCue(cue)) return;
+    const savedId = cue.id;
     setCueBusy(true);
     try {
-      const result = await window.collabute.liveCues.dispatch();
+      const label = cue.momentKind ? momentLabel(cue.momentKind) : undefined;
+      const result = await window.collabute.liveCues
+        .save(label)
+        .catch(() => ({ success: false }));
       if (!result.success) {
-        setLocalFeedback({
-          tone: "error",
-          message: result.error?.trim() || t("Couldn't complete the action"),
-        });
+        setFeedback({ tone: "error", message: t("Couldn't save to notes") });
         return;
       }
-      setLocalFeedback({
-        tone: "success",
-        message: cueSuccessLabel(cue.action.proposal.kind),
-      });
+      setFeedback({ tone: "success", message: t("Saved to notes") });
       window.setTimeout(() => {
-        void window.collabute.liveCues.dismiss(false).then(setCueState);
-      }, 700);
+        void window.collabute.liveCues.getState().then((state) => {
+          if (state.cue?.id !== savedId) return;
+          void handleDismissCue();
+        });
+      }, 900);
     } finally {
       setCueBusy(false);
     }
@@ -671,7 +665,7 @@ export function RecordingPillOverlay() {
   }, [cue, cueBusy, handleDismissCue]);
 
   const setCollapseHeld = (held: boolean) => {
-    if (held && (!cue || cue.holdsUntilAction)) return;
+    if (held && !cue) return;
     void window.collabute.liveCues.setCollapseHeld(held);
   };
 
@@ -722,7 +716,6 @@ export function RecordingPillOverlay() {
     return null;
   }
 
-  const feedback = localFeedback ?? cueState.feedback;
   const controlTransition = reduceMotion ? { duration: 0 } : PILL_SPRING;
 
   return (
@@ -803,8 +796,8 @@ export function RecordingPillOverlay() {
                     open={hovered}
                     reduceMotion={reduceMotion}
                     fromBelow={!vertical}
-                    title={t("What you missed")}
-                    ariaLabel={t("What you missed")}
+                    title={t("Catch me up")}
+                    ariaLabel={t("Catch me up")}
                     onClick={() => {
                       void handleCatchUp();
                     }}
@@ -882,7 +875,7 @@ export function RecordingPillOverlay() {
               <motion.div
                 key={cue.id}
                 className={cn(
-                  "max-w-[280px] whitespace-normal rounded-[22px] bg-card px-4 py-2.5 text-foreground",
+                  "max-w-[300px] whitespace-normal rounded-[22px] bg-card px-4 py-2.5 text-foreground",
                   FLOATING_SHADOW
                 )}
                 role="status"
@@ -922,8 +915,8 @@ export function RecordingPillOverlay() {
                   cue={cue}
                   feedback={feedback}
                   isSubmitting={cueBusy}
-                  onDispatch={() => {
-                    void handleDispatch();
+                  onSave={() => {
+                    void handleSaveCue();
                   }}
                   onDismiss={() => {
                     void handleDismissCue();
@@ -942,42 +935,70 @@ function LiveCueBody({
   cue,
   feedback,
   isSubmitting,
-  onDispatch,
+  onSave,
   onDismiss,
 }: {
   cue: LiveCue;
-  feedback: LiveCueViewState["feedback"];
+  feedback: CueFeedback;
   isSubmitting: boolean;
-  onDispatch: () => void;
+  onSave: () => void;
   onDismiss: () => void;
 }) {
-  const quote = visibleCueQuote(cue);
-  const showActions = feedback?.tone !== "success";
-  const showVerb = showActions && Boolean(cue.verb);
-  const kindDisplay = cue.action
-    ? KIND_DISPLAY[cue.action.proposal.kind]
-    : null;
-  const lines = (cue.lines ?? [])
-    .filter(Boolean)
-    .map((line) => (cue.kind === "late_join" ? cueLateJoinLine(line) : line));
-  const footnote = cue.footnote ? cueFootnote(cue.footnote) : null;
-  const extra = [quote, ...lines, footnote].filter(Boolean);
+  const eyebrow = cueEyebrow(cue);
+  const detail =
+    cue.kind === "health" && cue.healthCode
+      ? healthCueHint(cue.healthCode)
+      : cue.kind === "moment"
+        ? cue.footnote?.trim() || null
+        : null;
+  const lines = cue.kind === "recap" ? (cue.lines ?? []).map(recapLine) : [];
+  const saved = feedback?.tone === "success";
+  const showSave = !saved && canSaveCue(cue);
 
   return (
-    <div className="flex flex-col items-center gap-1.5 text-center">
+    <div className="flex flex-col items-center gap-1 text-center">
+      {eyebrow ? (
+        <p
+          className={cn(
+            "text-micro font-semibold uppercase tracking-wide",
+            cue.momentKind ? momentTone(cue.momentKind) : "text-muted-foreground"
+          )}
+        >
+          {eyebrow}
+        </p>
+      ) : null}
       <p
         dir="auto"
-        className="line-clamp-2 text-small font-medium leading-snug text-foreground"
+        className="line-clamp-3 text-small font-medium leading-snug text-foreground"
       >
         {cueTitle(cue)}
       </p>
-      {extra.length > 0 ? (
+      {detail ? (
         <p
           dir="auto"
-          className="line-clamp-2 text-caption leading-snug text-muted-foreground"
+          className="line-clamp-1 text-caption leading-snug text-muted-foreground"
         >
-          {extra[0]}
+          {detail}
         </p>
+      ) : null}
+      {cue.kind === "recap" ? (
+        cue.pending ? (
+          <p className="text-caption text-muted-foreground">
+            {t("Catching up…")}
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-0.5 text-start">
+            {lines.map((line, index) => (
+              <li
+                key={`${index}:${line}`}
+                dir="auto"
+                className="line-clamp-2 text-caption leading-snug text-muted-foreground"
+              >
+                {lines.length > 1 ? `• ${line}` : line}
+              </li>
+            ))}
+          </ul>
+        )
       ) : null}
       {feedback ? (
         <p
@@ -991,23 +1012,17 @@ function LiveCueBody({
           {feedback.message}
         </p>
       ) : null}
-      {showActions ? (
-        <div className="flex items-center justify-center gap-1.5 pt-0.5">
-          {showVerb ? (
+      {!saved && !cue.pending ? (
+        <div className="flex items-center justify-center gap-1.5 pt-1">
+          {showSave ? (
             <button
               type="button"
-              className={cn(
-                "ui-button ui-focus-target inline-flex h-6 items-center rounded-full border border-foreground/20 bg-foreground/10 px-2.5 text-caption font-semibold text-foreground hover:bg-foreground/15 disabled:opacity-70",
-                kindDisplay?.buttonClass
-              )}
-              onClick={onDispatch}
+              className="ui-button ui-focus-target inline-flex h-6 items-center rounded-full border border-foreground/20 bg-foreground/10 px-2.5 text-caption font-semibold text-foreground hover:bg-foreground/15 disabled:opacity-70"
+              onClick={onSave}
               disabled={isSubmitting}
+              title={t("Add to this meeting's notes")}
             >
-              {isSubmitting
-                ? t("Working…")
-                : cue.verb
-                  ? cueVerbLabel(cue.verb)
-                  : null}
+              {isSubmitting ? t("Saving…") : t("Save to notes")}
             </button>
           ) : null}
           <button
@@ -1016,7 +1031,7 @@ function LiveCueBody({
             onClick={onDismiss}
             disabled={isSubmitting}
           >
-            {cueDismissLabel(cue)}
+            {t("Dismiss")}
           </button>
         </div>
       ) : null}

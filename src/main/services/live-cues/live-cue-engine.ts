@@ -1,75 +1,84 @@
 import type {
-  DetectedAction,
   LiveCue,
   LiveCueViewState,
+  LiveMomentsRequest,
+  LiveMomentsResponse,
   RecordingState,
   TranscriptSegment,
 } from "../../../shared/types";
 import {
-  buildLateJoinLines,
-  captureCueFromAction,
+  buildMomentsWindow,
+  countWords,
   deriveLiveHealthCodes,
   enqueueLiveCue,
-  enrichLiveCueFootnote,
-  findAttachedCoachAction,
+  freshMoments,
   healthCueFromCode,
-  isQuestionText,
-  LIVE_CUE_ACTION_POLL_MS,
-  LIVE_CUE_ACTION_VERBS,
-  LIVE_CUE_AUTO_COLLAPSE_MS,
+  LIVE_CUE_STALE_MS,
+  liveCueNoteLines,
+  LIVE_MOMENTS_SHOWN_CAP,
+  LIVE_RECAP_EMPTY,
+  LIVE_RECAP_FAILED,
+  LIVE_RECAP_MIN_ELAPSED_S,
+  LIVE_RECAP_TITLE,
+  LIVE_RECAP_WINDOW_CHARS,
+  LIVE_RECAP_WINDOW_MS,
+  liveCueShowMs,
   liveCueViewKey,
-  canRequestLateJoin,
-  passesCoachEligibility,
-  selectLiveCaptureActions,
-  shouldAutoLateJoin,
+  momentCueFromMoment,
   shouldPreempt,
+  shouldReviewMoments,
+  toLiveMomentsLine,
 } from "../../../shared/lib/live-cues";
-export type CoachJudge = (text: string, meetingId: string) => Promise<boolean>;
 
-export interface LiveCueMemoryAttendee {
-  email: string;
-  displayName?: string | null;
-}
+/** Moments shown per review, at most. */
+const MOMENTS_PER_REVIEW = 2;
+/** Final lines kept for windows and recaps. */
+const ENTRY_CAP = 240;
 
 export interface LiveCueEngineSession {
   meetingId: string;
-  attendees: LiveCueMemoryAttendee[];
-  isOneOnOne: boolean;
-  scheduledStart: string | null;
   scheduledEnd: string | null;
   recordingStartedAt: number;
 }
 
 export interface LiveCueEngineDeps {
-  listActions: (meetingId: string) => Promise<DetectedAction[]>;
+  /** POST /api/ai/live-moments; null when it failed or isn't available. */
+  fetchMoments: (
+    request: LiveMomentsRequest
+  ) => Promise<LiveMomentsResponse | null>;
   /** Latest live names by speaker label for the meeting being recorded. */
   getSpeakerNames?: () => Record<string, string> | undefined;
-  judgeCoach?: CoachJudge;
   now?: () => number;
   setTimeoutFn?: (callback: () => void, delay: number) => unknown;
   clearTimeoutFn?: (id: unknown) => void;
 }
 
+interface Entry {
+  segment: TranscriptSegment;
+  receivedAt: number;
+  reviewed: boolean;
+}
+
 export class LiveCueEngine {
   private session: LiveCueEngineSession | null = null;
+  /** Bumped on every start/stop so late answers from an old session drop. */
+  private sessionToken = 0;
   private queue: LiveCue[] = [];
   private current: LiveCue | null = null;
-  private seenIds = new Set<string>();
-  private segments: TranscriptSegment[] = [];
-  private actions: DetectedAction[] = [];
-  private feedback: LiveCueViewState["feedback"] = null;
-  private autoLateJoinShown = false;
-  private catchUpSeq = 0;
+  private readonly seenIds = new Set<string>();
+  private readonly queuedAt = new Map<string, number>();
+  private entries: Entry[] = [];
+  private shownTitles: string[] = [];
+  private recentMoments: Array<{ title: string; at: number }> = [];
+  private reviewInFlight = false;
+  private lastReviewAt: number | null = null;
+  private lastSpeechAt: number | null = null;
+  private recapSeq = 0;
   private elapsedSeconds = 0;
-  private lastMicSpeechAt: number | null = null;
-  private lastSystemSpeechAt: number | null = null;
-  private mode: RecordingState["mode"] = null;
-  private hasHeardSpeech = false;
-  private pollTimer: unknown = null;
+  private paused = false;
   private collapseTimer: unknown = null;
   private collapseHeld = false;
   private lastViewKey: string | null = null;
-  private readonly coachJudgments = new Set<string>();
   private readonly listeners = new Set<(state: LiveCueViewState) => void>();
   private readonly now: () => number;
   private readonly setTimeoutFn: (callback: () => void, delay: number) => unknown;
@@ -77,9 +86,11 @@ export class LiveCueEngine {
 
   constructor(private readonly deps: LiveCueEngineDeps) {
     this.now = deps.now ?? Date.now;
-    this.setTimeoutFn = deps.setTimeoutFn ?? ((callback, delay) => setTimeout(callback, delay));
+    this.setTimeoutFn =
+      deps.setTimeoutFn ?? ((callback, delay) => setTimeout(callback, delay));
     this.clearTimeoutFn =
-      deps.clearTimeoutFn ?? ((id) => clearTimeout(id as ReturnType<typeof setTimeout>));
+      deps.clearTimeoutFn ??
+      ((id) => clearTimeout(id as ReturnType<typeof setTimeout>));
   }
 
   onChange(listener: (state: LiveCueViewState) => void): () => void {
@@ -90,14 +101,9 @@ export class LiveCueEngine {
   getViewState(): LiveCueViewState {
     return {
       cue: this.current,
-      canRequestCatchUp: canRequestLateJoin(this.elapsedSeconds),
-      feedback: this.feedback,
+      canRequestCatchUp: this.canRequestCatchUp(),
       edge: "bottom",
     };
-  }
-
-  getCurrentAction(): DetectedAction | null {
-    return this.current?.action ?? null;
   }
 
   isActive(): boolean {
@@ -107,42 +113,34 @@ export class LiveCueEngine {
   start(session: LiveCueEngineSession): void {
     this.stop();
     this.session = session;
-    this.schedulePoll();
-    this.considerLateJoin();
     this.emit();
   }
 
   stop(): void {
-    this.clearPoll();
     this.clearCollapseTimer();
+    this.sessionToken += 1;
     this.session = null;
     this.queue = [];
     this.current = null;
     this.seenIds.clear();
-    this.segments = [];
-    this.actions = [];
-    this.feedback = null;
-    this.autoLateJoinShown = false;
-    this.catchUpSeq = 0;
+    this.queuedAt.clear();
+    this.entries = [];
+    this.shownTitles = [];
+    this.recentMoments = [];
+    this.reviewInFlight = false;
+    this.lastReviewAt = null;
+    this.lastSpeechAt = null;
+    this.recapSeq = 0;
     this.elapsedSeconds = 0;
-    this.lastMicSpeechAt = null;
-    this.lastSystemSpeechAt = null;
-    this.mode = null;
-    this.hasHeardSpeech = false;
+    this.paused = false;
     this.collapseHeld = false;
     this.lastViewKey = null;
-    this.coachJudgments.clear();
     this.emit();
   }
 
   ingestRecordingState(state: RecordingState): void {
     this.elapsedSeconds = state.elapsedSeconds;
-    this.lastMicSpeechAt = state.lastMicSpeechAt;
-    this.lastSystemSpeechAt = state.lastSystemSpeechAt;
-    this.mode = state.mode;
-    this.hasHeardSpeech =
-      state.lastMicSpeechAt !== null || state.lastSystemSpeechAt !== null;
-
+    this.paused = state.status === "paused" || state.isPaused;
     if (!this.session) return;
 
     for (const code of deriveLiveHealthCodes({
@@ -156,8 +154,39 @@ export class LiveCueEngine {
       this.enqueue(healthCueFromCode(code));
     }
 
-    this.considerLateJoin();
+    // Recording state ticks every second, which also catches the pause
+    // after a short remark.
+    this.maybeReview();
     this.emit();
+  }
+
+  ingestTranscript(segment: TranscriptSegment): void {
+    // Only settled lines count. Interim words arrive several times a second.
+    if (!segment.isFinal) return;
+    const index = this.entries.findIndex(
+      (entry) => entry.segment.id === segment.id
+    );
+    if (!segment.text.trim()) {
+      if (index !== -1) this.entries.splice(index, 1);
+      return;
+    }
+    const now = this.now();
+    this.lastSpeechAt = now;
+    if (index === -1) {
+      this.entries.push({ segment, receivedAt: now, reviewed: false });
+      if (this.entries.length > ENTRY_CAP) {
+        this.entries.splice(0, this.entries.length - ENTRY_CAP);
+      }
+    } else {
+      const entry = this.entries[index];
+      const changed = entry.segment.text.trim() !== segment.text.trim();
+      this.entries[index] = {
+        ...entry,
+        segment,
+        reviewed: entry.reviewed && !changed,
+      };
+    }
+    this.maybeReview();
   }
 
   setCollapseHeld(held: boolean): void {
@@ -170,146 +199,199 @@ export class LiveCueEngine {
     this.armCollapseTimer();
   }
 
-  ingestTranscript(segment: TranscriptSegment): void {
-    this.upsertSegment(segment);
-    if (!this.session) return;
-
-    if (
-      !passesCoachEligibility({
-        segment,
-        now: this.now(),
-        lastMicSpeechAt: this.lastMicSpeechAt,
-        isOneOnOne: this.session.isOneOnOne,
-        mode: this.mode,
-      })
-    ) {
-      return;
-    }
-
-    void this.considerCoach(segment);
-  }
-
-  private async considerCoach(segment: TranscriptSegment): Promise<void> {
-    if (this.coachJudgments.has(segment.id)) return;
-    this.coachJudgments.add(segment.id);
-
-    const meetingId = this.session?.meetingId;
-    if (!meetingId) return;
-
-    const offer = this.deps.judgeCoach
-      ? await this.deps.judgeCoach(segment.text, meetingId)
-      : isQuestionText(segment.text);
-    if (!offer || !this.session) return;
-
-    const attached = findAttachedCoachAction(segment, this.actions);
-    this.enqueue({
-      id: `coach:${segment.id}`,
-      kind: "coach",
-      title: segment.text.trim(),
-      quote: null,
-      footnote: this.footnoteFor(segment.text, segment.text),
-      verb: attached ? LIVE_CUE_ACTION_VERBS[attached.proposal.kind] : null,
-      action: attached,
-      holdsUntilAction: Boolean(attached),
-    });
-  }
-
-  ingestActions(actions: DetectedAction[]): void {
-    this.actions = actions;
-    for (const action of selectLiveCaptureActions(actions)) {
-      this.enqueue(
-        captureCueFromAction(
-          action,
-          this.footnoteFor(action.proposal.title, action.span.quote)
-        )
-      );
-    }
-  }
-
   dismissCurrent(): LiveCueViewState {
     if (this.current) {
       this.seenIds.add(this.current.id);
     }
-    this.feedback = null;
     this.promoteNext();
     this.emit();
     return this.getViewState();
   }
 
+  /** What the current cue's Save button writes to the meeting notes. */
+  getSaveTarget(
+    label?: string | null
+  ): { meetingId: string; lines: string[] } | null {
+    if (!this.session || !this.current) return null;
+    const lines = liveCueNoteLines(this.current, label);
+    return lines.length > 0
+      ? { meetingId: this.session.meetingId, lines }
+      : null;
+  }
+
+  /** "What did I miss": a short recap of the last few minutes. */
   requestCatchUp(): LiveCueViewState {
-    this.catchUpSeq += 1;
-    const cue = this.buildLateJoinCue(`late_join:request:${this.catchUpSeq}`);
-    // One catch-up card at a time: asking again refreshes the one on screen
-    // instead of queueing a duplicate behind it.
-    this.queue = this.queue.filter((queued) => queued.kind !== "late_join");
-    if (this.current?.kind === "late_join") {
-      this.seenIds.add(cue.id);
-      this.current = cue;
-      this.armCollapseTimer();
-    } else {
-      this.enqueue(cue);
-    }
+    if (!this.session) return this.getViewState();
+    this.recapSeq += 1;
+    const id = `recap:${this.recapSeq}`;
+    const cue: LiveCue = {
+      id,
+      kind: "recap",
+      title: LIVE_RECAP_TITLE,
+      lines: [],
+      pending: true,
+    };
+    this.queue = this.queue.filter((queued) => queued.kind !== "recap");
+    this.showNow(cue);
     this.emit();
+    void this.loadRecap(id);
     return this.getViewState();
   }
 
-  setFeedback(feedback: LiveCueViewState["feedback"]): void {
-    this.feedback = feedback;
+  private canRequestCatchUp(): boolean {
+    if (!this.session) return false;
+    if (this.elapsedSeconds < LIVE_RECAP_MIN_ELAPSED_S) return false;
+    if (this.current?.kind === "recap" && this.current.pending) return false;
+    return this.entries.length > 0;
+  }
+
+  private async loadRecap(id: string): Promise<void> {
+    const session = this.session;
+    if (!session) return;
+    const token = this.sessionToken;
+    const now = this.now();
+    const since = now - LIVE_RECAP_WINDOW_MS;
+    const recent = this.entries.filter((entry) => entry.receivedAt >= since);
+    const { window } = buildMomentsWindow({
+      items: recent.map((entry) => entry.segment),
+      textOf: (segment) => segment.text,
+      isReviewed: () => true,
+      maxLines: 150,
+      maxChars: LIVE_RECAP_WINDOW_CHARS,
+    });
+
+    let lines: string[] | null = [];
+    if (window.length > 0) {
+      const names = this.deps.getSpeakerNames?.();
+      lines = await this.safeFetch({
+        meetingId: session.meetingId,
+        mode: "recap",
+        lines: window.map((segment) => toLiveMomentsLine(segment, names)),
+      }).then((response) => (response ? response.recap : null));
+    }
+    if (token !== this.sessionToken || this.current?.id !== id) return;
+
+    const cleaned = (lines ?? [])
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .slice(0, 3);
+    let finalLines: string[];
+    if (lines === null) {
+      finalLines = [LIVE_RECAP_FAILED];
+    } else if (cleaned.length > 0) {
+      finalLines = cleaned;
+    } else {
+      const moments = this.recentMoments
+        .filter((moment) => moment.at >= since)
+        .slice(-3)
+        .map((moment) => moment.title);
+      finalLines = moments.length > 0 ? moments : [LIVE_RECAP_EMPTY];
+    }
+    this.current = { ...this.current, lines: finalLines, pending: false };
+    this.armCollapseTimer();
     this.emit();
   }
 
-  private considerLateJoin(): void {
-    if (!this.session) return;
+  private maybeReview(): void {
+    const session = this.session;
+    if (!session || this.reviewInFlight || this.paused) return;
+    const fresh = this.entries.filter((entry) => !entry.reviewed);
+    const newWords = fresh.reduce(
+      (sum, entry) => sum + countWords(entry.segment.text),
+      0
+    );
+    const now = this.now();
     if (
-      !shouldAutoLateJoin({
-        now: this.now(),
-        recordingStartedAt: this.session.recordingStartedAt,
-        scheduledStart: this.session.scheduledStart,
-        elapsedSeconds: this.elapsedSeconds,
-        hasHeardSpeech: this.hasHeardSpeech,
-        alreadyAuto: this.autoLateJoinShown,
+      !shouldReviewMoments({
+        now,
+        newWords,
+        lastRequestAt: this.lastReviewAt,
+        lastSpeechAt: this.lastSpeechAt,
       })
     ) {
       return;
     }
-    this.autoLateJoinShown = true;
-    this.enqueue(this.buildLateJoinCue("late_join:auto"));
+
+    const { window, newFrom } = buildMomentsWindow({
+      items: this.entries,
+      textOf: (entry) => entry.segment.text,
+      isReviewed: (entry) => entry.reviewed,
+    });
+    // Lines too old to fit the window are skipped, not reviewed later.
+    for (const entry of fresh) entry.reviewed = true;
+    if (newFrom >= window.length) return;
+
+    const sent = window.slice(newFrom);
+    const names = this.deps.getSpeakerNames?.();
+    const token = this.sessionToken;
+    this.reviewInFlight = true;
+    this.lastReviewAt = now;
+    void this.safeFetch({
+      meetingId: session.meetingId,
+      mode: "moments",
+      lines: window.map((entry) => toLiveMomentsLine(entry.segment, names)),
+      newFrom,
+      alreadyShown: this.shownTitles.slice(-LIVE_MOMENTS_SHOWN_CAP),
+    }).then((response) => {
+      if (token !== this.sessionToken) return;
+      this.reviewInFlight = false;
+      if (!response) {
+        // Try these lines again on the next review.
+        for (const entry of sent) entry.reviewed = false;
+        return;
+      }
+      const moments = freshMoments(response.moments ?? [], this.shownTitles)
+        .slice(0, MOMENTS_PER_REVIEW);
+      const at = this.now();
+      for (const moment of moments) {
+        const cue = momentCueFromMoment(moment);
+        this.shownTitles.push(cue.title);
+        this.recentMoments.push({ title: cue.title, at });
+        this.enqueue(cue);
+      }
+      if (this.recentMoments.length > 20) {
+        this.recentMoments = this.recentMoments.slice(-20);
+      }
+      this.emit();
+    });
   }
 
-  private buildLateJoinCue(id: string): LiveCue {
-    return {
-      id,
-      kind: "late_join",
-      title: "What you missed",
-      lines: buildLateJoinLines({
-        segments: this.segments,
-        actions: this.actions,
-        speakerNames: this.deps.getSpeakerNames?.(),
-      }),
-      holdsUntilAction: false,
-    };
+  private async safeFetch(
+    request: LiveMomentsRequest
+  ): Promise<LiveMomentsResponse | null> {
+    try {
+      return await this.deps.fetchMoments(request);
+    } catch (error) {
+      console.warn("[LiveCueEngine] Live moments request failed:", error);
+      return null;
+    }
   }
 
-  private enqueue(cue: LiveCue): void {
-    if (this.current && shouldPreempt(this.current, cue)) {
-      if (this.seenIds.has(cue.id)) return;
-      const displaced = this.current;
-      this.clearCollapseTimer();
+  private showNow(cue: LiveCue): void {
+    const displaced = this.current;
+    this.clearCollapseTimer();
+    if (displaced && displaced.kind !== "recap") {
       this.queue = enqueueLiveCue(
         this.queue.filter((item) => item.id !== displaced.id),
         cue,
         displaced,
         new Set()
       ).queue;
-      this.current = cue;
-      this.seenIds.add(cue.id);
-      this.armCollapseTimer();
+    }
+    this.current = cue;
+    this.seenIds.add(cue.id);
+    this.armCollapseTimer();
+  }
+
+  private enqueue(cue: LiveCue): void {
+    if (this.seenIds.has(cue.id)) return;
+    if (this.current && shouldPreempt(this.current, cue)) {
+      this.showNow(cue);
       this.emit();
       return;
     }
 
     if (!this.current) {
-      if (this.seenIds.has(cue.id)) return;
       this.current = cue;
       this.seenIds.add(cue.id);
       this.armCollapseTimer();
@@ -320,14 +402,30 @@ export class LiveCueEngine {
     const queued = enqueueLiveCue(this.queue, this.current, cue, this.seenIds);
     this.queue = queued.queue;
     if (queued.accepted) {
+      this.queuedAt.set(cue.id, this.now());
       this.emit();
     }
   }
 
   private promoteNext(): void {
     this.clearCollapseTimer();
-    const [next, ...rest] = this.queue;
-    this.queue = rest;
+    const now = this.now();
+    let next: LiveCue | undefined;
+    while (this.queue.length > 0) {
+      const candidate = this.queue.shift() as LiveCue;
+      const at = this.queuedAt.get(candidate.id);
+      this.queuedAt.delete(candidate.id);
+      // A moment that sat behind others for minutes is no longer news.
+      if (
+        candidate.kind === "moment" &&
+        at !== undefined &&
+        now - at > LIVE_CUE_STALE_MS
+      ) {
+        continue;
+      }
+      next = candidate;
+      break;
+    }
     this.current = next ?? null;
     if (this.current) {
       this.seenIds.add(this.current.id);
@@ -337,67 +435,13 @@ export class LiveCueEngine {
 
   private armCollapseTimer(): void {
     this.clearCollapseTimer();
-    if (!this.current || this.current.holdsUntilAction || this.collapseHeld) {
+    if (!this.current || this.current.pending || this.collapseHeld) {
       return;
     }
     this.collapseTimer = this.setTimeoutFn(() => {
+      this.collapseTimer = null;
       this.dismissCurrent();
-    }, LIVE_CUE_AUTO_COLLAPSE_MS);
-  }
-
-  private schedulePoll(): void {
-    this.clearPoll();
-    const tick = () => {
-      void this.pollActions();
-      this.pollTimer = this.setTimeoutFn(tick, LIVE_CUE_ACTION_POLL_MS);
-    };
-    this.pollTimer = this.setTimeoutFn(tick, 0);
-  }
-
-  private async pollActions(): Promise<void> {
-    if (!this.session) return;
-    try {
-      const actions = await this.deps.listActions(this.session.meetingId);
-      this.ingestActions(actions);
-    } catch (error) {
-      console.warn("[LiveCueEngine] Action poll failed:", error);
-    }
-  }
-
-  private upsertSegment(segment: TranscriptSegment): void {
-    // Cues read settled lines only. Interim words arrive several times a
-    // second and would push real lines out of the window.
-    if (!segment.isFinal) return;
-    const index = this.segments.findIndex((item) => item.id === segment.id);
-    if (!segment.text.trim()) {
-      if (index !== -1) {
-        this.segments = this.segments.filter((_, i) => i !== index);
-      }
-      return;
-    }
-    if (index === -1) {
-      this.segments = [...this.segments, segment].slice(-80);
-      return;
-    }
-    const next = [...this.segments];
-    next[index] = segment;
-    this.segments = next;
-  }
-
-  private footnoteFor(title: string, quote?: string | null): string | null {
-    if (!this.session) return null;
-    return enrichLiveCueFootnote({
-      title,
-      quote,
-      attendees: this.session.attendees,
-    });
-  }
-
-  private clearPoll(): void {
-    if (this.pollTimer !== null) {
-      this.clearTimeoutFn(this.pollTimer);
-      this.pollTimer = null;
-    }
+    }, liveCueShowMs(this.current));
   }
 
   private clearCollapseTimer(): void {

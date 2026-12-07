@@ -39,29 +39,53 @@ export default defineTranslations({
   },
 
   // Recording pill
-  "We only hear you": { fa: "فقط صدای شما می‌آید", ar: "نسمعك أنت فقط" },
-  "We only hear them": { fa: "فقط صدای آن‌ها می‌آید", ar: "نسمعهم هم فقط" },
-  "Meeting room — no speaker labels": {
-    fa: "اتاق جلسه؛ بدون برچسب گوینده",
-    ar: "قاعة اجتماع — بلا تسميات للمتحدثين",
+  "Not hearing the other side": {
+    fa: "صدای طرف مقابل نمی‌آید",
+    ar: "لا نسمع الطرف الآخر",
+  },
+  "Not hearing your mic": {
+    fa: "صدای میکروفون شما نمی‌آید",
+    ar: "لا نسمع الميكروفون لديك",
+  },
+  "If they're talking, check system audio access": {
+    fa: "اگر صحبت می‌کنند، دسترسی صدای سیستم را بررسی کنید",
+    ar: "إن كانوا يتحدثون، فتحقق من إذن صوت النظام",
+  },
+  "If you're talking, check the input device": {
+    fa: "اگر صحبت می‌کنید، دستگاه ورودی را بررسی کنید",
+    ar: "إن كنت تتحدث، فتحقق من جهاز الإدخال",
   },
   "Calendar ends in 2 min": {
     fa: "تقویم تا ۲ دقیقه دیگر تمام می‌شود",
     ar: "ينتهي موعد التقويم بعد دقيقتين",
   },
-  "What you missed": { fa: "آنچه از دست دادید", ar: "ما فاتك" },
-  "Listening — nothing to recap yet": {
-    fa: "در حال گوش دادن؛ هنوز چیزی برای مرور نیست",
-    ar: "يستمع — لا شيء لتلخيصه بعد",
+  "For you": { fa: "برای شما", ar: "لك" },
+  "They'll do": { fa: "انجام می‌دهند", ar: "سيتولّونها" },
+  "Key point": { fa: "نکته مهم", ar: "نقطة مهمة" },
+  Concern: { fa: "نگرانی", ar: "مخاوف" },
+  Number: { fa: "عدد", ar: "رقم" },
+  "Last few minutes": { fa: "چند دقیقه اخیر", ar: "الدقائق الأخيرة" },
+  "Catch me up": { fa: "خلاصه بگو", ar: "لخّص لي" },
+  "Catching up…": { fa: "در حال خلاصه کردن…", ar: "جارٍ التلخيص…" },
+  "Nothing important in the last few minutes": {
+    fa: "در چند دقیقه اخیر چیز مهمی نبود",
+    ar: "لا شيء مهم في الدقائق الأخيرة",
   },
-  "Heard {names}": { fa: "صدای {names} شنیده شد", ar: "سُمع {names}" },
-  "{name} — on this call": {
-    fa: "{name} در این تماس",
-    ar: "{name} — في هذه المكالمة",
+  "Couldn't catch up right now": {
+    fa: "الان امکان خلاصه کردن نیست",
+    ar: "تعذّر التلخيص الآن",
   },
-  Logged: { fa: "ثبت شد", ar: "مسجّل" },
-  Started: { fa: "شروع شد", ar: "بدأ" },
-  Capture: { fa: "ثبت", ar: "التقاط" },
+  "Save to notes": { fa: "ذخیره در یادداشت‌ها", ar: "حفظ في الملاحظات" },
+  "Saving…": { fa: "در حال ذخیره…", ar: "جارٍ الحفظ…" },
+  "Saved to notes": { fa: "در یادداشت‌ها ذخیره شد", ar: "تم الحفظ في الملاحظات" },
+  "Couldn't save to notes": {
+    fa: "ذخیره در یادداشت‌ها ممکن نشد",
+    ar: "تعذّر الحفظ في الملاحظات",
+  },
+  "Add to this meeting's notes": {
+    fa: "افزودن به یادداشت‌های این جلسه",
+    ar: "أضِف إلى ملاحظات هذا الاجتماع",
+  },
   "Asked of you": { fa: "از شما خواسته شد", ar: "مطلوب منك" },
   "{state}: {name}, {time}": {
     fa: "{state}: {name}، {time}",
@@ -71,7 +95,6 @@ export default defineTranslations({
     fa: "پنهان کردن نوار برای این ضبط",
     ar: "إخفاء الشريط لهذا التسجيل",
   },
-  "Working…": { fa: "در حال انجام…", ar: "جارٍ العمل…" },
   "{name} is still active at {time}. Continue this meeting or stop it and start a new one.":
     {
       fa: "{name} ساعت {time} هنوز فعال است. همین جلسه را ادامه دهید یا متوقفش کنید و جلسه جدیدی شروع کنید.",
