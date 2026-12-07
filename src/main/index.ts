@@ -41,7 +41,6 @@ import { LiveCueEngine } from "./services/live-cues/live-cue-engine";
 import {
   boundsOnRecordingPillEdge,
   clampRecordingPillBounds,
-  isQuestionText,
   nearestRecordingPillEdge,
   RECORDING_PILL_COLLAPSED,
   shouldProtectRecordingPill,
@@ -135,10 +134,9 @@ import {
   type DesktopCaptureOrigin,
   type MeetingDetectedPromptPayload,
   type MeetingEndedPromptPayload,
-  type DetectedAction,
-  type DetectedActionDispatchResponse,
   type LiveCueViewState,
-  type MeetingActionsResponse,
+  type LiveMomentsRequest,
+  type LiveMomentsResponse,
   type RecordingStartResponse,
   type RecordingState,
   type SettingsTabId,
@@ -452,9 +450,8 @@ class CollabuteApp {
     this.storageService = new StorageService();
     this.recordingService = new RecordingService();
     this.liveCueEngine = new LiveCueEngine({
-      listActions: (meetingId) => this.listMeetingActions(meetingId),
+      fetchMoments: (request) => this.fetchLiveMoments(request),
       getSpeakerNames: () => this.recordingService.getLiveSpeakerNames()?.names,
-      judgeCoach: (text, meetingId) => this.judgeLiveCoach(text, meetingId),
     });
     this.liveCueEngine.onChange((state) => {
       this.syncRecordingPillCue(state);
@@ -2802,9 +2799,6 @@ class CollabuteApp {
     if (!state.meetingId) return;
     this.liveCueEngine.start({
       meetingId: state.meetingId,
-      attendees: this.recordingService.getCalendarAttendeeDetails(),
-      isOneOnOne: state.twoAttendeeSpeakerAttribution,
-      scheduledStart: state.scheduledStart,
       scheduledEnd: state.scheduledEnd,
       recordingStartedAt: state.startTime ?? Date.now(),
     });
@@ -2902,129 +2896,16 @@ class CollabuteApp {
     this.syncRecordingPillCue(this.liveCueEngine.getViewState());
   }
 
-  private async judgeLiveCoach(
-    utterance: string,
-    meetingId: string
-  ): Promise<boolean> {
-    const serverUrl = this.storageService.getResolvedApiUrl();
+  private async fetchLiveMoments(
+    request: LiveMomentsRequest
+  ): Promise<LiveMomentsResponse | null> {
     const tokens = this.authService.getTokens();
-    if (!tokens?.accessToken) return isQuestionText(utterance);
-    try {
-      const client = new MeetingApiClient({
-        baseUrl: serverUrl,
-        token: tokens.accessToken,
-      });
-      const result = await client.judgeLiveCoach({ meetingId, utterance });
-      return result.offer;
-    } catch (error) {
-      console.warn("[LiveCueEngine] Coach judge failed:", error);
-      return isQuestionText(utterance);
-    }
-  }
-
-  private async listMeetingActions(
-    meetingId: string
-  ): Promise<DetectedAction[]> {
-    const empty: DetectedAction[] = [];
-    const serverUrl = this.storageService.getResolvedApiUrl();
-    const tokens = this.authService.getTokens();
-    if (!tokens?.accessToken) return empty;
-    try {
-      const response = await fetch(
-        `${serverUrl}/api/meetings/${meetingId}/actions`,
-        { headers: { Authorization: `Bearer ${tokens.accessToken}` } }
-      );
-      if (!response.ok) return empty;
-      const payload = (await response.json()) as MeetingActionsResponse;
-      return payload.actions ?? empty;
-    } catch {
-      return empty;
-    }
-  }
-
-  private dismissCurrentLiveCue(persist = true): LiveCueViewState {
-    const action = persist ? this.liveCueEngine.getCurrentAction() : null;
-    const view = this.liveCueEngine.dismissCurrent();
-    if (action) {
-      void this.setMeetingActionStatus(
-        action.meetingId,
-        action.id,
-        "DISMISSED"
-      );
-    }
-    return view;
-  }
-
-  private async setMeetingActionStatus(
-    meetingId: string,
-    actionId: string,
-    status: "DISMISSED"
-  ): Promise<void> {
-    const serverUrl = this.storageService.getResolvedApiUrl();
-    const tokens = this.authService.getTokens();
-    if (!tokens?.accessToken) return;
-    try {
-      await fetch(
-        `${serverUrl}/api/meetings/${meetingId}/actions/${actionId}`,
-        {
-          method: "PATCH",
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ status }),
-        }
-      );
-    } catch (error) {
-      console.warn("[LiveCue] Failed to persist dismiss:", error);
-    }
-  }
-
-  private async dispatchCurrentLiveCue(): Promise<DetectedActionDispatchResponse> {
-    const action = this.liveCueEngine.getCurrentAction();
-    if (!action) {
-      return {
-        success: false,
-        status: "PENDING",
-        error: "No action to create",
-      };
-    }
-    const serverUrl = this.storageService.getResolvedApiUrl();
-    const tokens = this.authService.getTokens();
-    if (!tokens?.accessToken) {
-      return {
-        success: false,
-        status: "PENDING",
-        error: "Not authenticated",
-      };
-    }
-    try {
-      const response = await fetch(
-        `${serverUrl}/api/meetings/${action.meetingId}/actions/${action.id}/dispatch`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ action }),
-        }
-      );
-      if (!response.ok) {
-        return {
-          success: false,
-          status: "PENDING",
-          error: await response.text(),
-        };
-      }
-      return (await response.json()) as DetectedActionDispatchResponse;
-    } catch (error) {
-      return {
-        success: false,
-        status: "PENDING",
-        error: error instanceof Error ? error.message : "Dispatch failed",
-      };
-    }
+    if (!tokens?.accessToken) return null;
+    const client = new MeetingApiClient({
+      baseUrl: this.storageService.getResolvedApiUrl(),
+      token: tokens.accessToken,
+    });
+    return client.liveMoments(request);
   }
 
   private shouldShowRecordingPill(state: RecordingState): boolean {
@@ -3725,14 +3606,16 @@ class CollabuteApp {
         },
         onLiveCueGet: () =>
           this.decorateLiveCueView(this.liveCueEngine.getViewState()),
-        onLiveCueDismiss: (persist) =>
-          this.decorateLiveCueView(this.dismissCurrentLiveCue(persist)),
+        onLiveCueDismiss: () =>
+          this.decorateLiveCueView(this.liveCueEngine.dismissCurrent()),
+        onLiveCueClaimSave: (cueId, label) =>
+          this.liveCueEngine.claimSave(cueId, label),
+        onLiveCueReleaseSave: (cueId) => this.liveCueEngine.releaseSave(cueId),
         onLiveCueRequestCatchUp: () =>
           this.decorateLiveCueView(this.liveCueEngine.requestCatchUp()),
         onLiveCueSetCollapseHeld: (held) => {
           this.liveCueEngine.setCollapseHeld(held);
         },
-        onLiveCueDispatch: () => this.dispatchCurrentLiveCue(),
         onMeetingPromptStartRecording: (input) =>
           this.startRecordingFromMeetingPrompt(input),
         onMeetingPromptDismiss: (input) => {

@@ -43,13 +43,11 @@ const edge = params.get("edge") ?? (view === "pill-left" ? "left" : "bottom");
 const cue =
   view === "pill-cue"
     ? {
-        id: "c1",
-        kind: "coach",
-        title: "Review COL-184 before Thursday",
-        quote: "Behrooz, can you look at the redirect PR today?",
-        verb: null,
-        action: null,
-        holdsUntilAction: true,
+        id: "moment:review the redirect pr today",
+        kind: "moment",
+        momentKind: "your_action",
+        title: "Review the redirect PR today",
+        footnote: "Sara",
       }
     : null;
 
@@ -88,7 +86,6 @@ installIpcMock({
     getState: async () => ({
       cue,
       canRequestCatchUp: true,
-      feedback: null,
       edge,
     }),
     onChanged: () => () => {},
