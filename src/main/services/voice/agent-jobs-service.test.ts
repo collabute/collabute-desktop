@@ -43,6 +43,7 @@ function setup(
   inLiveCall?: () => boolean
 ) {
   const said: string[] = [];
+  const cards: Array<{ detail?: string; preview?: string }> = [];
   const chips: string[] = [];
   const pushes: string[] = [];
   const requests: string[] = [];
@@ -59,9 +60,10 @@ function setup(
       return method === "GET" ? { jobs: listed } : job({ status: "running" });
     },
     userState: () => user,
-    announce: ({ text }) => {
+    announce: ({ text, detail, preview }) => {
       if (!canSpeak) return false;
       said.push(text);
+      cards.push({ detail, preview });
       return true;
     },
     ...(tellLive ? { tellLive } : {}),
@@ -85,6 +87,7 @@ function setup(
   return {
     service,
     said,
+    cards,
     chips,
     pushes,
     requests,
@@ -122,6 +125,27 @@ describe("agent jobs on the desktop", () => {
       })
     );
     expect(t.said).toEqual(["Send it to Ali?"]);
+  });
+
+  it("says only the question, and shows what the approval acts on", () => {
+    const t = setup();
+    t.service.update(job());
+    t.service.update(
+      job({
+        status: "needs_you",
+        approval: {
+          kind: "send",
+          question: 'Claude wants to run an AppleScript. Allow it?\n\n“tell application "Mail" to send”',
+        },
+      })
+    );
+    expect(t.said).toEqual(["Claude wants to run an AppleScript. Allow it?"]);
+    expect(t.cards).toEqual([
+      {
+        detail: "Claude wants to run an AppleScript. Allow it?",
+        preview: 'tell application "Mail" to send',
+      },
+    ]);
   });
 
   it("only chimes for a question while the user types", () => {

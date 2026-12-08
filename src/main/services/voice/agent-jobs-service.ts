@@ -1,4 +1,5 @@
 import {
+  approvalParts,
   isActiveJob,
   parseAgentJob,
   type AgentJob,
@@ -45,6 +46,8 @@ export interface AgentJobsHooks {
     text: string;
     title: string;
     detail?: string;
+    /** What a job's approval acts on (a script, text, command): shown, never said. */
+    preview?: string;
     /** A job waiting on a yes: show Approve / Deny and listen for one. */
     decisionJobId?: string;
     /** A finished job: an Open button for its result. */
@@ -64,6 +67,7 @@ export interface AgentJobsHooks {
   showChip: (input: {
     title: string;
     detail?: string;
+    preview?: string;
     decisionJobId?: string;
   }) => void;
   chime: () => void;
@@ -291,10 +295,14 @@ export class AgentJobsService {
     const decision = decideNotification(this.hooks.userState(), kind);
 
     if (kind === "needs_you") {
-      const question = job.approval?.question ?? job.detail ?? job.title;
+      // What the approval acts on is shown on the card, not read out.
+      const { ask: question, preview } = approvalParts(
+        job.approval?.question ?? job.detail ?? job.title
+      );
       const card = {
         title: job.title,
         detail: question,
+        ...(preview ? { preview } : {}),
         decisionJobId: job.id,
       };
       if (
@@ -305,7 +313,9 @@ export class AgentJobsService {
       if (decision.channel === "push") {
         this.hooks.push({
           title: job.title,
-          body: question,
+          body: preview
+            ? `${question} “${preview.length > 200 ? `${preview.slice(0, 199)}…` : preview}”`
+            : question,
           conversationId: job.conversationId,
         });
         return;

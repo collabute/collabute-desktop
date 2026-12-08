@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { heardDecision, type HeardLine } from "./heard-decision";
+import {
+  heardDecision,
+  SpokenQuestions,
+  type HeardLine,
+} from "./heard-decision";
 
 const noWait = async () => {};
 
@@ -99,5 +103,59 @@ describe("heardDecision", () => {
       })
     ).toBe("yes");
     expect(slept).toBe(3);
+  });
+});
+
+describe("SpokenQuestions", () => {
+  it("counts only words heard after Flow finished asking", async () => {
+    const questions = new SpokenQuestions();
+    const pending = { at: 100 };
+    // A reply already under way when the question came doesn't say it.
+    questions.speaking(90);
+    questions.spoken(150, [pending, null]);
+    expect(questions.endOf(pending)).toBeNull();
+    let heard: HeardLine = { text: "yes", at: 160 };
+    const ask = () =>
+      heardDecision({
+        heard: () => heard,
+        since: () => questions.endOf(pending),
+        question: "Run it?",
+        waitMs: 0,
+        sleep: async () => {},
+      });
+    // Not asked yet: even a yes doesn't count.
+    expect(await ask()).toBeNull();
+    questions.speaking(200);
+    questions.speaking(250);
+    questions.spoken(400, [pending]);
+    expect(questions.endOf(pending)).toBe(400);
+    // Said while Flow was still asking: too early.
+    heard = { text: "yes", at: 300 };
+    expect(await ask()).toBeNull();
+    heard = { text: "yes", at: 450 };
+    expect(await ask()).toBe("yes");
+    // A later reply doesn't move when the question was asked.
+    questions.speaking(500);
+    questions.spoken(600, [pending]);
+    expect(questions.endOf(pending)).toBe(400);
+  });
+
+  it("waits for the question to finish when asked mid-question", async () => {
+    const questions = new SpokenQuestions();
+    const pending = { at: 0 };
+    questions.speaking(10);
+    let slept = 0;
+    const answer = await heardDecision({
+      heard: () => ({ text: "go ahead", at: 60 }),
+      since: () => questions.endOf(pending),
+      question: "Run it?",
+      waitMs: 1_000,
+      sleep: async () => {
+        slept += 1;
+        if (slept === 2) questions.spoken(50, [pending]);
+      },
+    });
+    expect(answer).toBe("yes");
+    questions.reset();
   });
 });

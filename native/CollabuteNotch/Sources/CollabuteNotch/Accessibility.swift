@@ -140,12 +140,21 @@ final class AXBridge {
         ["ok": false, "code": code, "error": message]
     }
 
+    /// Set when the call this op belongs to ran out of time: it must not act any more.
+    func stale(_ request: AXRequest) -> [String: Any]? {
+        cancelled.contains(request.string("token"))
+            ? fail("CANCELLED", "Stopped: the call ran out of time.")
+            : nil
+    }
+
     func screenLocked() -> Bool {
         guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
         return (session["CGSSessionScreenIsLocked"] as? Bool) == true || (session["CGSSessionScreenIsLocked"] as? Int) == 1
     }
 
     private func run(_ request: AXRequest) -> [String: Any] {
+        // An op queued behind others for a call that has since timed out does nothing.
+        if let stop = stale(request) { return stop }
         switch request.op {
         case "trusted":
             return trustedState()
@@ -189,6 +198,7 @@ final class AXBridge {
                 return fail("UNKNOWN_REF", "No element \(request.ref ?? "") in the last read. Read the app again.")
             }
             if request.op == "describe" { return ["ok": true].merging(describe(element)) { a, _ in a } }
+            if let stop = stale(request) { return stop }
             if request.op == "press" { return press(element, fallbackClick: request.bool("fallbackClick")) }
             return setValue(element, request.value ?? "")
         default:
@@ -201,6 +211,28 @@ final class AXBridge {
     func isCollabute(_ app: NSRunningApplication) -> Bool {
         if selfPids.contains(app.processIdentifier) { return true }
         return (app.bundleIdentifier ?? "").lowercased().hasPrefix("com.collabute")
+    }
+
+    /// Password managers: never read, captured or clicked by Flow.
+    static let passwordManagerBundles = [
+        "com.1password.", "com.agilebits.", "com.bitwarden.", "com.dashlane.", "com.keepersecurity.",
+        "com.lastpass.", "com.apple.passwords", "com.apple.keychainaccess",
+    ]
+
+    static func isPasswordManager(bundleId: String?) -> Bool {
+        let bundle = (bundleId ?? "").lowercased()
+        guard !bundle.isEmpty else { return false }
+        return passwordManagerBundles.contains { bundle == $0 || bundle.hasPrefix($0) }
+    }
+
+    func passwordManagerRefusal(_ app: NSRunningApplication) -> [String: Any]? {
+        guard Self.isPasswordManager(bundleId: app.bundleIdentifier) else { return nil }
+        return fail("SECURE_FIELD", "\(app.localizedName ?? "That app") is a password manager, and Flow doesn't read or look at it.")
+    }
+
+    /// An app's name or bundle id as given: never a path.
+    static func isSafeAppName(_ name: String) -> Bool {
+        !name.isEmpty && !name.contains("/") && !name.contains("..") && !name.contains("\0")
     }
 
     /// The app in front, or the last one before Collabute came forward.
@@ -216,7 +248,7 @@ final class AXBridge {
     /// then a name that starts with or contains it, only when just one app does.
     func findApp(_ name: String) -> NSRunningApplication? {
         let wanted = Self.appKey(name)
-        guard !wanted.isEmpty else { return nil }
+        guard !wanted.isEmpty, Self.isSafeAppName(name) else { return nil }
         let running = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }
         let exact = running.filter {
             $0.bundleIdentifier?.lowercased() == wanted || Self.appKey($0.localizedName ?? "") == wanted
@@ -258,20 +290,19 @@ final class AXBridge {
         return fail("APP_NOT_FOUND", "\(name) isn't open.")
     }
 
+    /// An installed app by bundle id (through NSWorkspace) or by its name
+    /// among the apps in the Applications folders, case aside. Never a path:
+    /// a name with "/" or ".." finds nothing, and only listed apps are returned.
     func appURL(_ name: String) -> URL? {
+        guard Self.isSafeAppName(name) else { return nil }
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: name) { return url }
-        let file = name.hasSuffix(".app") ? name : "\(name).app"
+        let wanted = (name.lowercased().hasSuffix(".app") ? name : "\(name).app").lowercased()
         let dirs = ["/Applications", "/System/Applications", "/System/Applications/Utilities", "/Applications/Utilities", NSHomeDirectory() + "/Applications"]
-        for dir in dirs {
-            let path = "\(dir)/\(file)"
-            if FileManager.default.fileExists(atPath: path) { return URL(fileURLWithPath: path) }
-        }
-        // Case and spacing as the user says it: "whatsapp" for WhatsApp.app.
-        let wanted = file.lowercased()
         for dir in dirs {
             guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir) else { continue }
             if let match = names.first(where: { $0.lowercased() == wanted }) {
-                return URL(fileURLWithPath: "\(dir)/\(match)")
+                let url = URL(fileURLWithPath: dir).appendingPathComponent(match)
+                if Bundle(url: url)?.bundleIdentifier != nil { return url }
             }
         }
         return nil
@@ -345,6 +376,7 @@ final class AXBridge {
         guard let appURL = running?.bundleURL ?? appURL(name) else {
             return fail("APP_NOT_FOUND", "No app called \(name) on this Mac.")
         }
+        if let stop = stale(request) { return stop }
         let activate = request.bool("activate")
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = activate
@@ -518,6 +550,7 @@ final class AXBridge {
         if isCollabute(running) {
             return fail("COLLABUTE_WINDOW", "That's Collabute itself; Flow doesn't read its own windows.")
         }
+        if let refusal = passwordManagerRefusal(running) { return refusal }
         let name = running.localizedName ?? request.app ?? ""
         if !legacy { enableWebContent(running) }
         guard let window = window(of: running) else {
@@ -638,17 +671,24 @@ final class AXBridge {
     }
 }
 
-/// Tokens set from the stdin thread and read on the AX queue.
+/// Tokens of calls that timed out, set from the stdin thread and read on
+/// the AX queue. The oldest go first past `limit`; a call is long over by then.
 final class TokenSet: @unchecked Sendable {
     private let lock = NSLock()
     private var tokens: Set<String> = []
+    private var order: [String] = []
+    private let limit: Int
+
+    init(limit: Int = 500) {
+        self.limit = limit
+    }
 
     func insert(_ token: String) {
         lock.lock()
         defer { lock.unlock() }
-        // Cancels for calls that already finished pile up; drop them now and then.
-        if tokens.count > 200 { tokens.removeAll() }
-        tokens.insert(token)
+        guard tokens.insert(token).inserted else { return }
+        order.append(token)
+        while order.count > limit { tokens.remove(order.removeFirst()) }
     }
 
     func contains(_ token: String?) -> Bool {
@@ -662,7 +702,7 @@ final class TokenSet: @unchecked Sendable {
         guard let token else { return }
         lock.lock()
         defer { lock.unlock() }
-        tokens.remove(token)
+        if tokens.remove(token) != nil { order.removeAll { $0 == token } }
     }
 }
 

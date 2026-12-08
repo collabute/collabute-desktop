@@ -181,28 +181,73 @@ export function parseKeySequence(keys: string): KeyStroke[] | null {
 }
 
 const SPACE = 49;
+const KEY_R = 15;
+const KEY_O = 31;
+const KEY_M = 46;
+const KEY_J = 38;
+const DOWN = 125;
+const DELETE_KEYS = new Set([NAMED.delete, NAMED.forwarddelete]);
+
+const has = (stroke: KeyStroke, flag: number) => (stroke.flags & flag) !== 0;
+
+/** Return or Enter, or ⌃M / ⌃J, which terminals and many text views take as Return. */
+export function isReturnStroke(stroke: KeyStroke): boolean {
+  if (stroke.keyCode === NAMED.return) return true;
+  return (
+    has(stroke, KEY_FLAGS.ctrl) &&
+    (stroke.keyCode === KEY_M || stroke.keyCode === KEY_J)
+  );
+}
+
+/** Where strokes go, for `riskyStroke`. */
+export type StrokeTarget = {
+  /** "free": an AI app, editor or document; "runsCode": a terminal or script runner. */
+  context: "free" | "runsCode" | "other";
+  /** The focused element takes text; Delete there edits text rather than deleting items. */
+  editable: boolean;
+  /** Finder is in front: ⌘O and ⌘↓ open (and run) the selection. */
+  finder?: boolean;
+};
 
 /**
- * Strokes that can send or commit somewhere other than a free app: Return
- * or Enter with any modifiers, Space (presses a focused button, so Tab then
- * Space too), and any ⌘⇧ or ⌘⌥ combo. The reason, or null.
+ * Why these strokes need the user's OK, or null. Everywhere: ⌘Delete, and
+ * Delete when the focus doesn't take text (it deletes the selected item);
+ * in Finder, ⌘O and ⌘↓. Outside free apps also Return or Enter (⌃M and ⌃J
+ * too), Space (presses a focused button, so Tab then Space too), and any
+ * ⌘⇧ or ⌘⌥ combo; where code runs, ⌘R as well.
  */
-export function riskyStroke(strokes: readonly KeyStroke[]): string | null {
+export function riskyStroke(
+  strokes: readonly KeyStroke[],
+  target: StrokeTarget = { context: "other", editable: true }
+): string | null {
   for (const stroke of strokes) {
-    if (stroke.keyCode === NAMED.return) return "Return";
+    const cmd = has(stroke, KEY_FLAGS.cmd);
+    if (DELETE_KEYS.has(stroke.keyCode)) {
+      if (cmd) return "⌘Delete deletes";
+      if (!target.editable) return "Delete deletes the selected item";
+    }
+    if (
+      target.finder &&
+      cmd &&
+      (stroke.keyCode === KEY_O || stroke.keyCode === DOWN)
+    )
+      return "it opens the selected item";
+    if (target.context === "free") continue;
+    if (isReturnStroke(stroke)) return "Return";
     if (stroke.keyCode === SPACE) return "Space";
-    const cmd = (stroke.flags & KEY_FLAGS.cmd) !== 0;
-    if (cmd && (stroke.flags & (KEY_FLAGS.shift | KEY_FLAGS.alt)) !== 0)
+    if (cmd && (has(stroke, KEY_FLAGS.shift) || has(stroke, KEY_FLAGS.alt)))
       return "a ⌘⇧ or ⌘⌥ shortcut";
+    if (target.context === "runsCode" && cmd && stroke.keyCode === KEY_R)
+      return "⌘R runs it";
   }
   return null;
 }
 
 /**
- * Return or Enter, alone or with ⌘ / ⌃: what sends a message in chat and
- * mail apps. Shift+Return is a new line, so it isn't one.
+ * Return or Enter (or ⌃M / ⌃J), alone or with ⌘ / ⌃: what sends a message
+ * in chat and mail apps. Shift+Return is a new line, so it isn't one.
  */
 export function isSubmitStroke(stroke: KeyStroke): boolean {
-  if (stroke.keyCode !== NAMED.return) return false;
+  if (!isReturnStroke(stroke)) return false;
   return (stroke.flags & (KEY_FLAGS.shift | KEY_FLAGS.alt)) === 0;
 }

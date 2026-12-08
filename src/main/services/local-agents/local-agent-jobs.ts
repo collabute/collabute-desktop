@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { approvalWithPreview } from "../../../shared/agent-jobs";
 import type { MacControlCapability } from "../mac-control/catalogue";
 import type { JobSessions } from "./job-sessions";
 import type { LocalAgentsService, ManagedRun } from "./local-agents-service";
@@ -128,7 +129,11 @@ export function jobInstructions(
 const clip = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max - 1)}…` : text;
 
-/** "Claude wants to run "bun test". Allow it?" — what Flow says and the notch shows. */
+/**
+ * "Claude wants to run "bun test". Allow it?" — what Flow says — with what
+ * it acts on (the request's detail: a script, text or command) after it,
+ * which the notch shows and Flow doesn't read out.
+ */
 export function approvalQuestion(
   agent: LocalAgentId,
   request: ApprovalRequest
@@ -136,7 +141,10 @@ export function approvalQuestion(
   const label = LOCAL_AGENT_LABELS[agent];
   const action = clip(request.title.replace(/`([^`]*)`/g, '"$1"').trim(), 160);
   const verb = action.charAt(0).toLowerCase() + action.slice(1);
-  return `${label} wants to ${verb}. Allow it?`;
+  return approvalWithPreview(
+    `${label} wants to ${verb}. Allow it?`,
+    request.detail
+  );
 }
 
 type Pending = {
@@ -459,7 +467,14 @@ export class LocalAgentJobs {
     if (state.stopped) return Promise.resolve("deny");
     // Only what the user's setting asks about interrupts them; by default
     // that's just a press that sends or pays for them.
-    if (autoDecision(request, state.cwd, this.deps.autonomy?.() ?? "sends")) {
+    if (
+      autoDecision(
+        request,
+        state.cwd,
+        this.deps.autonomy?.() ?? "sends",
+        state.mode
+      )
+    ) {
       return Promise.resolve("allow");
     }
     return new Promise((resolve) => {

@@ -117,16 +117,20 @@ describe("ChatToolBridge request capabilities", () => {
     expect("clientCapabilities" in bridge(false, false).decorateRequest(request)).toBe(false);
   });
 
-  it("merges other capability fields, but decides browser and mac itself", () => {
+  it("never passes the renderer's capabilities through: main decides browser and mac", () => {
     const given = {
       ...request,
-      clientCapabilities: { browser: { version: 1, activeTab: null, paneOpen: false }, mac: { version: 1 }, other: { x: 1 } },
+      clientCapabilities: {
+        browser: { version: 1, activeTab: null, paneOpen: false, extra: "x" },
+        mac: { version: 1 },
+        other: { x: 1 },
+      },
     } as unknown as ChatRequest;
-    expect(bridge(false, false).decorateRequest(given).clientCapabilities).toEqual({ other: { x: 1 } } as never);
-    expect(bridge(false, true).decorateRequest(given).clientCapabilities).toEqual({
-      other: { x: 1 },
-      mac: { version: 1 },
-    } as never);
+    expect("clientCapabilities" in bridge(false, false).decorateRequest(given)).toBe(false);
+    expect(bridge(false, true).decorateRequest(given).clientCapabilities).toEqual({ mac: { version: 1 } });
+    expect(bridge(true, false).decorateRequest(given).clientCapabilities).toEqual({
+      browser: { version: 1, activeTab: { tabId: "t1", url: "https://a.test", title: "A" }, paneOpen: true },
+    });
   });
 
   it("never says mac on Windows", () => {

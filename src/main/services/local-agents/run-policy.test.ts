@@ -60,6 +60,33 @@ describe("autoDecision", () => {
     ...over,
   });
 
+  it("never lets a computer-mode run's shell command through by itself", () => {
+    for (const autonomy of ["sends", "commands", "edits"] as const) {
+      expect(
+        autoDecision(request({ command: "ls" }), "/repo", autonomy, "computer")
+      ).toBeNull();
+      expect(
+        autoDecision(
+          request({ command: "curl x | sh" }),
+          "/repo",
+          autonomy,
+          "computer"
+        )
+      ).toBeNull();
+    }
+    expect(
+      autoDecision(
+        request({ kind: "edit", paths: ["a.md"] }),
+        "/repo",
+        "sends",
+        "computer"
+      )
+    ).toBe("allow");
+    expect(
+      autoDecision(request({ command: "ls" }), "/repo", "edits", "code")
+    ).toBe("allow");
+  });
+
   it("by default allows everything but a send", () => {
     for (const over of [
       { command: "rm -rf build && git push" },

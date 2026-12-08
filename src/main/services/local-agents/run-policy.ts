@@ -126,14 +126,20 @@ export function insideProject(
   });
 }
 
-/** An approval Flow can answer itself, or null to ask the user. */
+/**
+ * An approval Flow can answer itself, or null to ask the user. A computer
+ * mode run (the user's apps, not code) never runs a shell command without
+ * the user's OK, whatever the setting: it has no business needing one.
+ */
 export function autoDecision(
   request: ApprovalRequest,
   cwd: string,
-  autonomy: Autonomy
+  autonomy: Autonomy,
+  mode: "code" | "computer" = "code"
 ): "allow" | null {
   // Acting for the user out in the world is still theirs to OK.
   if (request.kind === "send") return null;
+  if (mode === "computer" && request.kind === "command") return null;
   if (autonomy === "sends") return "allow";
   if (request.kind === "command" && isReadOnlyCommand(request.command))
     return "allow";

@@ -40,6 +40,7 @@ const app = z
   .trim()
   .min(1)
   .max(120)
+  .regex(/^(?!.*\.\.)[^/]*$/, "An app's name or bundle id, not a path")
   .describe('The app\'s name as in the Dock, e.g. "Safari", "Notes", "Claude"');
 const ref = z
   .string()
@@ -148,14 +149,28 @@ export const MAC_TOOL_SCHEMAS = {
     action: z.enum(["get", "set"]),
     text: z.string().max(100_000).optional(),
   },
-  mac_applescript: { script: z.string().min(1).max(20_000) },
+  mac_applescript: {
+    script: z
+      .string()
+      .min(1)
+      .max(
+        4_000,
+        "Scripts are shown whole to the user, so at most 4000 characters"
+      ),
+  },
   mac_shortcut: {
     name: z
       .string()
       .trim()
       .max(200)
       .describe('"" with no input lists shortcuts'),
-    input: z.string().max(20_000).optional(),
+    input: z
+      .string()
+      .max(
+        4_000,
+        "Input is shown whole to the user, so at most 4000 characters"
+      )
+      .optional(),
   },
 } satisfies Record<MacToolName, z.ZodRawShape>;
 
@@ -171,28 +186,28 @@ export const MAC_TOOL_DESCRIPTIONS: Record<MacToolName, string> = {
   mac_screenshot:
     "Take a screenshot of an app's front window (default: the app in front), or of the whole main screen. x/y for mac_click, mac_scroll and mac_drag are pixels in the last screenshot.",
   mac_open:
-    "Open an app and bring it to the front, or open an http(s) link in it.",
+    "Open an app and bring it to the front, or open an http(s) link in it. A link with a long query or fragment is held for the user's OK.",
   mac_focus:
     "Bring an open app to the front, and the window whose title contains `window` above its others.",
   mac_click:
-    "Click an element by number from mac_read (ref), or at x/y pixels in the last mac_screenshot. A click that sends, posts, pays or deletes, or lands on something with no label outside AI apps, terminals and editors, is held for the user's OK.",
+    "Click an element by number from mac_read (ref), or at x/y pixels in the last mac_screenshot. A click that sends, posts, pays, deletes, installs or runs, or lands on something with no label outside AI apps and editors, is held for the user's OK; so are Gatekeeper's Open and double-clicks on apps and scripts in Finder.",
   mac_fill:
     "Set a text field's value by number from mac_read. Password fields are refused.",
   mac_type:
-    "Type text with the keyboard into whatever has focus (bring the app forward with `app`). \\n is Return and \\t is Tab; other control characters are refused. Line breaks and tabs are held for the user's OK except in AI apps, terminals, editors, Notes, TextEdit and iWork. Password fields are refused.",
+    "Type text with the keyboard into the focused text field (bring the app forward with `app`; click the field first if nothing editable has focus). \\n is Return and \\t is Tab; other control characters are refused. Line breaks and tabs are held for the user's OK except in AI apps, editors, Notes, TextEdit and iWork (in terminals they run, so they're always held). Password fields are refused.",
   mac_paste:
-    "Paste text into whatever has focus through the clipboard, which is put back after; fastest for long text. submit presses Return after. submit or line breaks are held for the user's OK except in AI apps, terminals, editors, Notes, TextEdit and iWork.",
+    "Paste text into whatever has focus through the clipboard, which is put back after; fastest for long text. submit presses Return after. submit or line breaks are held for the user's OK except in AI apps, editors, Notes, TextEdit and iWork.",
   mac_key:
-    'Press a key or combo, e.g. "return", "escape", "tab", "cmd+shift+t", "cmd+enter", "down", or a few in a row ("tab space"). Return, Space and ⌘⇧/⌘⌥ combos are held for the user\'s OK except in AI apps, terminals, editors, Notes, TextEdit and iWork.',
+    'Press a key or combo, e.g. "return", "escape", "tab", "cmd+shift+t", "cmd+enter", "down", or a few in a row ("tab space"). Return (and ⌃M/⌃J), Space and ⌘⇧/⌘⌥ combos are held for the user\'s OK except in AI apps, editors, Notes, TextEdit and iWork; in terminals and script runners ⌘R too. ⌘Delete, and Delete outside a text field, are always held.',
   mac_scroll:
     "Scroll the app in front (or at x/y pixels in the last screenshot) by lines.",
   mac_drag: "Drag from one point to another, in pixels of the last screenshot.",
   mac_menu:
-    'Choose a menu bar item by its exact titles, e.g. ["File", "New Window"]. One that sends or deletes is held for the user\'s OK.',
+    'Choose a menu bar item by its exact titles, e.g. ["File", "New Window"]. One that sends, deletes, installs or runs is held for the user\'s OK.',
   mac_clipboard:
     "Read the clipboard's text, or put text on it. What a password manager marked private isn't read.",
   mac_applescript:
-    "Run AppleScript and get its result. Every script is shown to the user and held for their OK.",
+    "Run AppleScript (at most 4000 characters) and get its result. Every script is shown to the user whole and held for their OK.",
   mac_shortcut:
     'Run one of the user\'s Shortcuts by name, with optional text input (held for their OK). name "" lists them.',
 };

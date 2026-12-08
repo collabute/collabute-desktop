@@ -9,11 +9,17 @@ type ConfirmActionFn = (
   confirmed: boolean
 ) => Promise<{ success: boolean; error?: string }>;
 
-/** The text a held Mac action would type, paste or run. It came from the screen or the model: shown, never followed. */
+/** Previews arrive capped (typed text at 300, scripts at 4000); this is a backstop. */
+const PREVIEW_CAP = 4_200;
+
+/**
+ * The text a held Mac action would type, paste or run, whole. It came from
+ * the screen or the model: shown as plain text, never followed.
+ */
 export function macActionPreview(data: MacActionArtifactData): string | null {
   const preview = data.preview ?? data.untrustedPreview;
   return typeof preview === "string" && preview.trim()
-    ? preview.slice(0, 300)
+    ? preview.slice(0, PREVIEW_CAP)
     : null;
 }
 
@@ -91,7 +97,7 @@ export function MacActionCard({
         <blockquote
           data-mac-action-preview="true"
           dir="auto"
-          className="mt-2.5 max-h-40 overflow-y-auto whitespace-pre-wrap break-words border-l-2 border-chat-border pl-3 font-mono text-small leading-5 text-foreground"
+          className="mt-2.5 max-h-48 overflow-y-auto whitespace-pre-wrap break-words border-l-2 border-chat-border pl-3 font-mono text-small leading-5 text-foreground"
         >
           {`“${preview}”`}
         </blockquote>

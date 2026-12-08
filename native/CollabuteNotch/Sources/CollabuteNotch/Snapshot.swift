@@ -17,6 +17,7 @@ enum Snapshot {
         ("08-speaking", #"{"kind":"speaking","title":"3 meetings tomorrow","detail":"Design review clashes with the 1:1 at 2pm"}"#),
         ("09-speaking-title-only", #"{"kind":"speaking","title":"It's 4:25 AM in Tokyo"}"#),
         ("10-confirm", #"{"kind":"speaking","title":"Send to Ali?","detail":"“Deck is in the shared folder, see you Friday”","actions":[{"id":"confirm","label":"Send","style":"primary"},{"id":"cancel","label":"Cancel","style":"secondary"}]}"#),
+        ("10b-mac-action", #"{"kind":"speaking","title":"Run an AppleScript","preview":"tell application \"Finder\"\n  set n to count of (every file of desktop)\nend tell\nreturn n\n-- a long line that wraps across the box to show it scrolls and keeps every character as plain text","actions":[{"id":"cancel","label":"Cancel","style":"secondary"},{"id":"confirm","label":"Confirm","style":"primary"}]}"#),
         ("11-connect", #"{"kind":"speaking","title":"Connect Linear","detail":"Signs in through your browser, then I carry on","provider":"linear","actions":[{"id":"connect","label":"Connect","style":"primary"},{"id":"dismiss","label":"Not now","style":"secondary"}]}"#),
         ("12-notice-error", #"{"kind":"notice","title":"Couldn't reach Collabute. Try again.","tone":"error"}"#),
         ("13-notice-success", #"{"kind":"notice","title":"Linear connected","detail":"Picking up where we left off","tone":"success"}"#),

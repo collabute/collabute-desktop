@@ -1,3 +1,4 @@
+import { approvalParts } from "../../../shared/agent-jobs";
 import { describe, expect, it } from "bun:test";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -342,6 +343,22 @@ describe("LocalAgentJobs", () => {
         canAllowForRun: true,
       })
     ).toBe('Grok wants to write "README.md". Allow it?');
+    // What it acts on comes with it, for the notch; only the question is said.
+    const script = `tell application "Finder"\n${"x".repeat(5_000)}`;
+    const question = approvalQuestion("claude", {
+      id: "y",
+      kind: "send",
+      title: "Run an AppleScript",
+      detail: script,
+      canAllowForRun: false,
+    });
+    expect(
+      question.startsWith("Claude wants to run an AppleScript. Allow it?\n\n“")
+    ).toBe(true);
+    expect(approvalParts(question)).toEqual({
+      ask: "Claude wants to run an AppleScript. Allow it?",
+      preview: `${script.slice(0, 4_000)}… (+${script.length - 4_000} more characters)`,
+    });
   });
 });
 

@@ -27,9 +27,12 @@ extension AXBridge {
 
     // MARK: Looking
 
-    /// What's at a point: the element, its app, and the labels from it up to
-    /// the nearest pressable ancestor (a click on a button's text or icon
-    /// presses the button). An unlabelled button is known by the text inside it.
+    /// What's at a point: the element, its app, and its labels: its own,
+    /// and the nearest pressable element's at or above it (a click on a
+    /// button's text or icon presses the button). The walk stops there and
+    /// never takes a container's, ancestor's or web page's title. A pressable
+    /// element with no label of its own is `unlabelledPress`. `url` is the
+    /// file under the point, where the app says (Finder).
     private func hit(_ request: AXRequest) -> [String: Any] {
         guard let x = request.double("x"), let y = request.double("y") else {
             return fail("INVALID_ARGS", "x and y are needed.")
@@ -51,49 +54,63 @@ extension AXBridge {
         }
         guard let element else { return ["ok": true, "found": false, "labels": [String]()] }
         var info = describe(element)
-        var labels: [String] = []
-        var current: AXUIElement? = element
-        for _ in 0..<6 {
-            guard let node = current else { break }
-            let role = string(node, kAXRoleAttribute) ?? ""
-            if role == "AXWindow" || role == "AXApplication" { break }
-            let text = label(node)
-            if !text.isEmpty {
-                labels.append(String(text.prefix(200)))
-            } else if role == "AXStaticText", let value = string(node, kAXValueAttribute) {
-                labels.append(String(value.prefix(200)))
-            }
-            if actions(node).contains(kAXPressAction as String) {
-                if text.isEmpty { labels += descendantText(node) }
-                if !labels.isEmpty { break }
-            }
-            current = attribute(node, kAXParentAttribute).map { $0 as! AXUIElement }
-        }
+        let found = hitLabels(element)
         info["ok"] = true
         info["found"] = true
-        info["labels"] = labels
+        info["labels"] = found.labels
+        info["unlabelledPress"] = found.unlabelledPress
+        if let url = fileURL(element) { info["url"] = url }
         return info
     }
 
-    /// Text inside an element, a few levels down: what an icon-less, title-less button says.
-    func descendantText(_ element: AXUIElement, depth: Int = 3, limit: Int = 5) -> [String] {
-        var out: [String] = []
-        func walk(_ node: AXUIElement, _ level: Int) {
-            guard level < depth, out.count < limit,
-                  let children = attribute(node, kAXChildrenAttribute) as? [AXUIElement] else { return }
-            for child in children.prefix(20) {
-                guard out.count < limit else { return }
-                let text = label(child)
-                if !text.isEmpty {
-                    out.append(String(text.prefix(200)))
-                } else if string(child, kAXRoleAttribute) == "AXStaticText", let value = string(child, kAXValueAttribute) {
-                    out.append(String(value.prefix(200)))
-                }
-                walk(child, level + 1)
-            }
+    /// An element's own words: its title, description, placeholder or help,
+    /// or a static text's value. Never a container's (a group, a web page).
+    func ownText(_ node: AXUIElement) -> String? {
+        let role = string(node, kAXRoleAttribute) ?? ""
+        if Self.containers.contains(role) || role == "AXWindow" || role == "AXApplication" { return nil }
+        let text = label(node)
+        if !text.isEmpty { return String(text.prefix(200)) }
+        if role == "AXStaticText", let value = string(node, kAXValueAttribute) { return String(value.prefix(200)) }
+        return nil
+    }
+
+    /// The labels a click at `element` acts under. See `hit`.
+    func hitLabels(_ element: AXUIElement) -> (labels: [String], unlabelledPress: Bool) {
+        let press = kAXPressAction as String
+        var labels: [String] = []
+        if let text = ownText(element) { labels.append(text) }
+        if actions(element).contains(press) {
+            return (labels, labels.isEmpty)
         }
-        walk(element, 0)
-        return out
+        var current = attribute(element, kAXParentAttribute).map { $0 as! AXUIElement }
+        for _ in 0..<6 {
+            guard let node = current else { break }
+            let role = string(node, kAXRoleAttribute) ?? ""
+            if role == "AXWindow" || role == "AXApplication" || role == "AXWebArea" { break }
+            if actions(node).contains(press) {
+                let own = ownText(node)
+                if let own, !labels.contains(own) { labels.append(own) }
+                return (labels, own == nil)
+            }
+            current = attribute(node, kAXParentAttribute).map { $0 as! AXUIElement }
+        }
+        return (labels, false)
+    }
+
+    /// The file an element stands for (Finder's items), from it or a few levels up.
+    private func fileURL(_ element: AXUIElement) -> String? {
+        var current: AXUIElement? = element
+        for _ in 0..<4 {
+            guard let node = current else { return nil }
+            if let value = attribute(node, kAXURLAttribute) {
+                if let url = value as? URL { return url.absoluteString }
+                if let text = value as? String { return text }
+            }
+            let role = string(node, kAXRoleAttribute) ?? ""
+            if role == "AXWindow" || role == "AXApplication" { return nil }
+            current = attribute(node, kAXParentAttribute).map { $0 as! AXUIElement }
+        }
+        return nil
     }
 
     func focusedElement() -> AXUIElement? {
@@ -102,6 +119,8 @@ extension AXBridge {
         return attribute(system, kAXFocusedUIElementAttribute).map { $0 as! AXUIElement }
     }
 
+    /// The focused element: whether it's secure, what it is, and whether it
+    /// sits in editable web content (Electron renders text fields as that).
     private func focusInfo() -> [String: Any] {
         let focused = focusedElement()
         var pid: pid_t = 0
@@ -111,7 +130,10 @@ extension AXBridge {
             "secureInput": IsSecureEventInputEnabled(),
             "focusedSecure": focused.map(isSecure) ?? false,
             "focusedRole": focused.flatMap { string($0, kAXRoleAttribute) } ?? "",
+            "focusedSubrole": focused.flatMap { string($0, kAXSubroleAttribute) } ?? "",
             "focusedLabel": String((focused.map(label) ?? "").prefix(200)),
+            "focusedDescription": String((focused.flatMap { string($0, kAXDescriptionAttribute) } ?? "").prefix(200)),
+            "focusedEditableAncestor": focused.map { attribute($0, "AXEditableAncestor") != nil } ?? false,
             "focusedPid": Int(pid),
         ]
     }
@@ -178,6 +200,7 @@ extension AXBridge {
         if isCollabute(app) {
             return fail("COLLABUTE_WINDOW", "That's Collabute itself; Flow doesn't act on its own windows.")
         }
+        if let stop = stale(request) { return stop }
         let wanted = request.string("window")
         if !bringToFront(app, window: wanted), let wanted {
             return fail("WINDOW_NOT_FOUND", "\(app.localizedName ?? name) has no window called \"\(wanted)\". Its windows: \(windowTitles(of: app).joined(separator: ", "))")
@@ -260,6 +283,7 @@ extension AXBridge {
         if request.bool("dryRun") {
             return ["ok": true, "resolved": resolved, "app": app.localizedName ?? name, "bundleId": app.bundleIdentifier ?? ""]
         }
+        if let stop = stale(request) { return stop }
         let result = AXUIElementPerformAction(current, kAXPressAction as CFString)
         guard result == .success else { return fail("PRESS_FAILED", "Couldn't press \(resolved.joined(separator: " > ")) (\(result.rawValue)).") }
         return ["ok": true, "pressed": resolved]
@@ -275,6 +299,7 @@ extension AXBridge {
     private func click(_ request: AXRequest) -> [String: Any] {
         guard let at = point(request, "x", "y") else { return fail("INVALID_ARGS", "x and y are needed.") }
         let button: CGMouseButton = request.string("button") == "right" ? .right : .left
+        if let stop = stale(request) { return stop }
         postClick(at: at, button: button, count: max(1, min(request.int("count") ?? 1, 3)))
         return ["ok": true]
     }
@@ -308,6 +333,7 @@ extension AXBridge {
                 target = CGPoint(x: rect.midX, y: rect.midY)
             }
         }
+        if let stop = stale(request) { return stop }
         if let target {
             CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: target, mouseButton: .left)?.post(tap: .cghidEventTap)
             usleep(40_000)
@@ -329,6 +355,7 @@ extension AXBridge {
         guard let from = point(request, "fromX", "fromY"), let to = point(request, "toX", "toY") else {
             return fail("INVALID_ARGS", "from and to points are needed.")
         }
+        if let stop = stale(request) { return stop }
         let source = CGEventSource(stateID: .hidSystemState)
         func post(_ type: CGEventType, _ at: CGPoint) {
             CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cghidEventTap)
@@ -363,7 +390,8 @@ extension AXBridge {
 
     /// One or more strokes (`strokes: [{keyCode, flags}]`, or one
     /// `keyCode`/`flags`), `repeat` times, into the pinned app. A key may move
-    /// focus (Tab does), so only the app is checked between strokes.
+    /// focus (Tab does), so between strokes the app is checked, and that the
+    /// newly focused element isn't a password field.
     private func key(_ request: AXRequest) -> [String: Any] {
         var strokes: [(CGKeyCode, CGEventFlags)] = []
         if let list = request.args["strokes"] as? [[String: Any]] {
@@ -381,11 +409,13 @@ extension AXBridge {
         if let blocked = secureBlock() { return blocked }
         let (pinned, failure) = pinFocus(request)
         guard let pin = pinned else { return failure ?? fail("FOCUS_CHANGED", "Focus changed.") }
-        defer { cancelled.remove(pin.token) }
         let times = max(1, min(request.int("repeat") ?? 1, 50))
         for _ in 0..<times {
             for (code, flags) in strokes {
                 if let stop = interrupted(pin, field: false) { return stop }
+                if let focused = focusedElement(), isSecure(focused) {
+                    return fail("SECURE_FIELD", "A password field has focus now, so Flow stopped pressing keys.")
+                }
                 postKey(code, flags: flags)
                 usleep(30_000)
             }
@@ -404,7 +434,6 @@ extension AXBridge {
         if let blocked = secureBlock() { return blocked }
         let (pinned, failure) = pinFocus(request)
         guard let pin = pinned else { return failure ?? fail("FOCUS_CHANGED", "Focus changed.") }
-        defer { cancelled.remove(pin.token) }
         let source = CGEventSource(stateID: .combinedSessionState)
         var chunk: [UniChar] = []
         var typed = 0
@@ -451,14 +480,16 @@ extension AXBridge {
     /// Pastes text into the pinned app and field: the clipboard's items (every
     /// type) are kept, Flow's text goes on marked transient so clipboard
     /// managers skip it, ⌘V, then the user's items come back unless something
-    /// else changed the clipboard meanwhile. `submit` presses Return after.
+    /// else changed the clipboard meanwhile. A password a password manager put
+    /// there (marked concealed) isn't put back: it stays cleared, as the
+    /// manager meant to clear it. `submit` presses Return after.
     private func paste(_ request: AXRequest) -> [String: Any] {
         guard let text = request.args["text"] as? String, !text.isEmpty else { return fail("INVALID_ARGS", "Nothing to paste.") }
         if let blocked = secureBlock() { return blocked }
         let (pinned, failure) = pinFocus(request)
         guard let pin = pinned else { return failure ?? fail("FOCUS_CHANGED", "Focus changed.") }
-        defer { cancelled.remove(pin.token) }
         let board = NSPasteboard.general
+        let concealed = board.types?.contains(Self.concealedType) == true
         let saved: [[(NSPasteboard.PasteboardType, Data)]] = (board.pasteboardItems ?? []).map { item in
             item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
         }
@@ -475,7 +506,7 @@ extension AXBridge {
         }
         if board.changeCount == ours {
             board.clearContents()
-            let items = saved.filter { !$0.isEmpty }.map { types -> NSPasteboardItem in
+            let items = concealed ? [] : saved.filter { !$0.isEmpty }.map { types -> NSPasteboardItem in
                 let restored = NSPasteboardItem()
                 for (type, data) in types { restored.setData(data, forType: type) }
                 return restored
@@ -529,6 +560,7 @@ extension AXBridge {
             if isCollabute(app) {
                 return fail("COLLABUTE_WINDOW", "That's Collabute itself; Flow doesn't look at its own windows.")
             }
+            if let refusal = passwordManagerRefusal(app) { return refusal }
         }
         var axFrame: CGRect?
         var title = ""
@@ -577,8 +609,11 @@ extension AXBridge {
                 guard let display = content.displays.first(where: { $0.displayID == CGMainDisplayID() }) ?? content.displays.first else {
                     return ["ok": false, "code": "FAILED", "error": "No display to capture."]
                 }
-                // Not the notch or Collabute's own windows.
-                let mine = content.windows.filter { window in window.owningApplication.map { excluding.contains($0.processID) } ?? false }
+                // Not the notch, Collabute's own windows, or a password manager's.
+                let mine = content.windows.filter { window in
+                    guard let owner = window.owningApplication else { return false }
+                    return excluding.contains(owner.processID) || AXBridge.isPasswordManager(bundleId: owner.bundleIdentifier)
+                }
                 filter = SCContentFilter(display: display, excludingWindows: mine)
                 rect = display.frame
             }

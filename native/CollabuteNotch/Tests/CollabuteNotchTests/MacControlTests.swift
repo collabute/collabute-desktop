@@ -46,6 +46,42 @@ final class MacControlTests: XCTestCase {
         XCTAssertFalse(tokens.contains("t1"))
     }
 
+    func testOnlyTheOldestCancelledTokensAreForgotten() {
+        let tokens = TokenSet(limit: 3)
+        for token in ["a", "b", "c", "d"] { tokens.insert(token) }
+        XCTAssertFalse(tokens.contains("a"))
+        XCTAssertTrue(tokens.contains("b"))
+        XCTAssertTrue(tokens.contains("d"))
+    }
+
+    func testAppNamesAreNeverPaths() {
+        XCTAssertTrue(AXBridge.isSafeAppName("Safari"))
+        XCTAssertTrue(AXBridge.isSafeAppName("com.apple.Safari"))
+        XCTAssertTrue(AXBridge.isSafeAppName("Safari.app"))
+        XCTAssertFalse(AXBridge.isSafeAppName("../../tmp/evil"))
+        XCTAssertFalse(AXBridge.isSafeAppName("/Applications/Utilities/Terminal"))
+        XCTAssertFalse(AXBridge.isSafeAppName("a..b"))
+        XCTAssertFalse(AXBridge.isSafeAppName(""))
+        XCTAssertNil(AXBridge().appURL("../../../tmp/evil"))
+    }
+
+    func testPreviewBoxGrowsWithItsTextThenScrolls() {
+        XCTAssertLessThan(PreviewBox.height(for: "fix the bug"), 40)
+        XCTAssertGreaterThan(PreviewBox.height(for: "a\nb\nc"), PreviewBox.height(for: "a"))
+        XCTAssertEqual(PreviewBox.height(for: String(repeating: "line\n", count: 200)), PreviewBox.maxHeight)
+        XCTAssertEqual(PreviewBox.height(for: String(repeating: "x", count: 4_000)), PreviewBox.maxHeight)
+    }
+
+    func testKnowsPasswordManagers() {
+        for bundle in ["com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop", "com.apple.Passwords", "com.apple.keychainaccess", "com.lastpass.LastPass"] {
+            XCTAssertTrue(AXBridge.isPasswordManager(bundleId: bundle), bundle)
+        }
+        XCTAssertTrue(AXBridge.isPasswordManager(bundleId: "com.apple.Passwords.MenuBarExtra"))
+        for bundle in ["com.apple.Safari", "", "com.1passwordish", nil] {
+            XCTAssertFalse(AXBridge.isPasswordManager(bundleId: bundle), bundle ?? "nil")
+        }
+    }
+
     func testKeepsTheOriginalOpsArguments() {
         let request = AXRequest(line: #"{"type":"ax","ax":{"id":"r1","op":"tree","app":"Safari","maxNodes":200,"ref":"e4","value":""}}"#)
         XCTAssertEqual(request?.app, "Safari")

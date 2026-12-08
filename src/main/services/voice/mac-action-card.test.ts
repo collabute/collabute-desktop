@@ -11,7 +11,8 @@ describe("macActionCard", () => {
       })
     ).toEqual({
       title: "Paste and send in Slack",
-      detail: "“On my way ↵ see you”",
+      detail: undefined,
+      preview: "On my way↵\nsee you",
     });
     expect(
       macActionCard({
@@ -21,20 +22,28 @@ describe("macActionCard", () => {
       })
     ).toEqual({
       title: "Run an AppleScript",
-      detail: "“**bold**”",
+      detail: undefined,
+      preview: "**bold**",
     });
     expect(
       macActionCard({ kind: "mac_action", title: "Press Return in Mail" })
     ).toEqual({
       title: "Press Return in Mail",
+      detail: undefined,
     });
+    // A whole script shows (the notch scrolls it), tabs marked.
+    const script = `a\tb\n${"x".repeat(3_990)}`;
+    expect(
+      macActionCard({ kind: "mac_action", title: "T", preview: script })
+        ?.preview
+    ).toBe(`a⇥b↵\n${"x".repeat(3_990)}`);
     expect(
       macActionCard({
         kind: "mac_action",
         title: "T",
-        preview: "x".repeat(400),
-      })?.detail
-    ).toHaveLength(302);
+        preview: "x".repeat(9_000),
+      })?.preview
+    ).toHaveLength(4_200);
   });
 
   it("leaves other confirmations alone", () => {

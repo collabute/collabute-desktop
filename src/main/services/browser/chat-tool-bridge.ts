@@ -79,10 +79,10 @@ export class ChatToolBridge {
   constructor(private readonly deps: ChatToolBridgeDeps) {}
 
   decorateRequest(request: ChatRequest): ChatRequest {
-    // Only the main process decides browser and mac; never trust a renderer value for them.
-    const { clientCapabilities: given, ...rest } = request;
-    const { browser: _browser, mac: _mac, ...others } = given ?? {};
-    const capabilities: ClientCapabilities = { ...others };
+    // Only the main process says what this client can do: a renderer's
+    // capabilities never pass through, and browser carries only its known fields.
+    const { clientCapabilities: _given, ...rest } = request;
+    const capabilities: ClientCapabilities = {};
     if (this.deps.isEnabled() && this.deps.service.hasWindow()) {
       const state = this.deps.service.getState();
       const active = state.tabs.find((tab) => tab.tabId === state.activeTabId);

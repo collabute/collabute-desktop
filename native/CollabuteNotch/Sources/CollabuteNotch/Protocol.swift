@@ -130,6 +130,9 @@ struct NotchState: Decodable, Equatable {
     /// speaking / notice: headline and an optional second line.
     var title: String?
     var detail: String?
+    /// speaking: what a held action would type, paste or run, shown whole
+    /// as plain text in a scrolling box.
+    var preview: String?
     var tone: Tone?
     /// speaking / notice: buttons under the text (approve, connect, …).
     var actions: [NotchAction]?

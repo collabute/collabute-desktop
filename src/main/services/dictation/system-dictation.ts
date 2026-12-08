@@ -86,7 +86,11 @@ import {
   type VoiceAgentAuth,
 } from "../voice/voice-agent-client";
 import { captureVoiceContext } from "../voice/context-snapshot";
-import { heardDecision, type HeardLine } from "../voice/heard-decision";
+import {
+  heardDecision,
+  SpokenQuestions,
+  type HeardLine,
+} from "../voice/heard-decision";
 import { macActionCard } from "../voice/mac-action-card";
 import {
   currentFlowLiveConfig,
@@ -328,6 +332,8 @@ export class SystemDictationController {
   } | null = null;
   /** What Flow Live last heard the user say: their own answer to a Mac action. */
   private liveHeard: HeardLine | null = null;
+  /** When Flow Live finished saying each question waiting on a yes. */
+  private readonly spokenQuestions = new SpokenQuestions();
   private agentTurn: AbortController | null = null;
   private agentContext: Promise<VoiceTurnContext> | null = null;
   /** An integration the last request needs, until the user decides. */
@@ -2452,6 +2458,15 @@ export class SystemDictationController {
     if (event.type === "listening" && event.transcript.trim()) {
       this.liveHeard = { text: event.transcript, at: Date.now() };
     }
+    // And only words after Flow finished asking count as the answer.
+    if (event.type === "speaking") this.spokenQuestions.speaking(Date.now());
+    if (event.type === "spoken") {
+      this.spokenQuestions.spoken(Date.now(), [
+        this.pendingConfirmation,
+        this.pendingJobDecision,
+      ]);
+    }
+    if (event.type === "ended") this.spokenQuestions.reset();
     if (event.type === "connected") {
       this.onLiveConnected();
       return;
@@ -2734,13 +2749,14 @@ export class SystemDictationController {
 
   /**
    * The user's own yes or no to a Mac action, from what Flow Live heard them
-   * say since it was asked; null when their words don't clearly answer.
+   * say after it finished asking; null when their words don't clearly answer
+   * (or it hasn't finished asking yet).
    */
-  private heardAnswer(since: number, question: string) {
+  private heardAnswer(asked: object, question: string) {
     const auth = this.options.voiceAgent;
     return heardDecision({
       heard: () => this.liveHeard,
-      since,
+      since: () => this.spokenQuestions.endOf(asked),
       question,
       classify: auth
         ? (asked, transcript) => classifyVoiceDecision(auth, asked, transcript)
@@ -2761,7 +2777,7 @@ export class SystemDictationController {
     let approve = modelApprove;
     if (auth && pending && fresh(pending.at) && pending.kind === "mac_action") {
       const answer = await this.heardAnswer(
-        pending.at,
+        pending,
         pending.title ?? this.decisionQuestion ?? "Go ahead?"
       );
       if (this.pendingConfirmation !== pending) {
@@ -2874,7 +2890,7 @@ export class SystemDictationController {
     const job = this.pendingJobDecision;
     if (job && fresh(job.at)) {
       // A job's question can be an agent's Mac action: the user's words decide, as above.
-      const answer = await this.heardAnswer(job.at, this.decisionQuestion ?? "Go ahead?");
+      const answer = await this.heardAnswer(job, this.decisionQuestion ?? "Go ahead?");
       if (this.pendingJobDecision !== job) {
         return flowLiveToolOutput({ error: "That's no longer waiting on an answer." });
       }
@@ -3199,6 +3215,7 @@ export class SystemDictationController {
     text: string;
     title: string;
     detail?: string;
+    preview?: string;
     decisionJobId?: string;
     openJobId?: string;
   }): boolean {
@@ -3224,6 +3241,7 @@ export class SystemDictationController {
   showJobChip(input: {
     title: string;
     detail?: string;
+    preview?: string;
     decisionJobId?: string;
   }): void {
     if (this.disposed || this.isVoiceBusy()) return;
@@ -3805,7 +3823,7 @@ function replyCard(
   if (reply.confirmation) {
     return {
       ...card,
-      // A Mac action shows what it does and, quoted, what it would type or run.
+      // A Mac action shows what it does and, in a scrolling box, what it would type or run.
       ...(macActionCard(reply.confirmation) ?? {}),
       actions: [
         { id: "cancel", label: tMain("Cancel"), style: "secondary" },
@@ -3820,6 +3838,7 @@ function replyCard(
 function jobCard(input: {
   title: string;
   detail?: string;
+  preview?: string;
   decisionJobId?: string;
   openJobId?: string;
 }): Extract<NotchHudState, { kind: "speaking" }> {
@@ -3827,6 +3846,7 @@ function jobCard(input: {
     kind: "speaking",
     title: input.title,
     ...(input.detail ? { detail: input.detail } : {}),
+    ...(input.preview ? { preview: input.preview } : {}),
     ...(input.openJobId && !input.decisionJobId
       ? {
           actions: [

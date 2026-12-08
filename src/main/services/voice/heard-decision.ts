@@ -6,8 +6,12 @@ export type HeardLine = { text: string; at: number };
 export type HeardDecisionInput = {
   /** The latest line heard from the user (the "heard:" transcript). */
   heard: () => HeardLine | null;
-  /** Only words heard after this count: the answer, not the request. */
-  since: number;
+  /**
+   * Only words heard after this count: the answer, not the request. A
+   * function is asked again while waiting (the question may still be being
+   * said); null from it means nothing counts yet.
+   */
+  since: number | (() => number | null);
   /** What the user is answering, e.g. the held action's title. */
   question: string;
   /** Reads a natural answer ("yeah, send it"); null when it can't tell. */
@@ -32,8 +36,11 @@ export async function heardDecision(
     input.sleep ??
     ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const fresh = () => {
+    const since =
+      typeof input.since === "function" ? input.since() : input.since;
+    if (since === null) return null;
     const line = input.heard();
-    return line && line.at >= input.since && line.text.trim()
+    return line && line.at >= since && line.text.trim()
       ? line.text.trim()
       : null;
   };
@@ -54,5 +61,44 @@ export async function heardDecision(
     return await input.classify(input.question, text);
   } catch {
     return null;
+  }
+}
+
+/**
+ * When Flow Live finished saying each question waiting on a yes: only what
+ * the user says after that answers it. A question is the first reply Flow
+ * starts after the question was put to it; later replies don't move it.
+ */
+export class SpokenQuestions {
+  private speakingSince: number | null = null;
+  private readonly ends = new WeakMap<object, number>();
+
+  /** Flow is talking (called for every partial reply). */
+  speaking(now: number): void {
+    if (this.speakingSince === null) this.speakingSince = now;
+  }
+
+  /** Flow finished a reply: it said each waiting question that was asked before the reply began. */
+  spoken(
+    now: number,
+    waiting: ReadonlyArray<{ at: number } | null | undefined>
+  ): void {
+    const started = this.speakingSince;
+    this.speakingSince = null;
+    if (started === null) return;
+    for (const question of waiting) {
+      if (question && started >= question.at && !this.ends.has(question))
+        this.ends.set(question, now);
+    }
+  }
+
+  /** When Flow finished saying this question, or null while it hasn't. */
+  endOf(question: object): number | null {
+    return this.ends.get(question) ?? null;
+  }
+
+  /** The call ended: no reply is under way. */
+  reset(): void {
+    this.speakingSince = null;
   }
 }

@@ -55,9 +55,18 @@ describe("MacActionCard", () => {
     expect(
       macActionPreview(held({ untrustedPreview: undefined, preview: "hi" }))
     ).toBe("hi");
+    // A whole script shows, past the old 300.
     expect(
-      macActionPreview(held({ untrustedPreview: "x".repeat(500) }))?.length
-    ).toBe(300);
+      macActionPreview(held({ untrustedPreview: "x".repeat(4_000) }))?.length
+    ).toBe(4_000);
+    expect(
+      macActionPreview(held({ untrustedPreview: "x".repeat(9_000) }))?.length
+    ).toBe(4_200);
+    const long = render(
+      held({ untrustedPreview: `${"line\n".repeat(80)}end` })
+    );
+    expect(long).toContain("overflow-y-auto");
+    expect(long).toContain("end”");
     expect(macActionPreview(held({ untrustedPreview: "  " }))).toBeNull();
     expect(render(held({ confirmationState: "done" }))).toContain(
       "Done on your Mac."
