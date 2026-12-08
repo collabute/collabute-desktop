@@ -4,10 +4,10 @@ import Carbon
 import ScreenCaptureKit
 
 /// What Flow does on the Mac the way a user would: real clicks, keys,
-/// scrolls and drags (CGEvent), menus, bringing apps to the front, and
-/// screenshots (ScreenCaptureKit). Points are screen points with the origin
-/// at the main display's top-left, as CGEvent and Accessibility use them;
-/// Electron maps screenshot pixels to them (src/main/services/mac-control).
+/// scrolls and drags (CGEvent), pastes, menus, bringing apps to the front,
+/// and screenshots (ScreenCaptureKit). Points are screen points with the
+/// origin at the main display's top-left, as CGEvent and Accessibility use
+/// them; Electron maps screenshot pixels to them (src/main/services/mac-control).
 extension AXBridge {
     func control(_ request: AXRequest) -> [String: Any] {
         switch request.op {
@@ -16,6 +16,7 @@ extension AXBridge {
         case "click": return click(request)
         case "type": return typeText(request)
         case "key": return key(request)
+        case "paste": return paste(request)
         case "scroll": return scroll(request)
         case "drag": return drag(request)
         case "menu": return menu(request)
@@ -28,17 +29,27 @@ extension AXBridge {
 
     /// What's at a point: the element, its app, and the labels from it up to
     /// the nearest pressable ancestor (a click on a button's text or icon
-    /// presses the button).
+    /// presses the button). An unlabelled button is known by the text inside it.
     private func hit(_ request: AXRequest) -> [String: Any] {
         guard let x = request.double("x"), let y = request.double("y") else {
             return fail("INVALID_ARGS", "x and y are needed.")
         }
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 2)
-        var found: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(system, Float(x), Float(y), &found) == .success, let element = found else {
-            return ["ok": true, "found": false, "labels": [String]()]
+        func elementAt() -> AXUIElement? {
+            var found: AXUIElement?
+            return AXUIElementCopyElementAtPosition(system, Float(x), Float(y), &found) == .success ? found : nil
         }
+        var element = elementAt()
+        // Web content in Electron and Chromium apps only answers once switched on.
+        if let first = element {
+            var pid: pid_t = 0
+            if AXUIElementGetPid(first, &pid) == .success, let app = NSRunningApplication(processIdentifier: pid),
+               !isCollabute(app), enableWebContent(app) {
+                element = elementAt() ?? first
+            }
+        }
+        guard let element else { return ["ok": true, "found": false, "labels": [String]()] }
         var info = describe(element)
         var labels: [String] = []
         var current: AXUIElement? = element
@@ -52,13 +63,37 @@ extension AXBridge {
             } else if role == "AXStaticText", let value = string(node, kAXValueAttribute) {
                 labels.append(String(value.prefix(200)))
             }
-            if actions(node).contains(kAXPressAction as String), !text.isEmpty { break }
+            if actions(node).contains(kAXPressAction as String) {
+                if text.isEmpty { labels += descendantText(node) }
+                if !labels.isEmpty { break }
+            }
             current = attribute(node, kAXParentAttribute).map { $0 as! AXUIElement }
         }
         info["ok"] = true
         info["found"] = true
         info["labels"] = labels
         return info
+    }
+
+    /// Text inside an element, a few levels down: what an icon-less, title-less button says.
+    func descendantText(_ element: AXUIElement, depth: Int = 3, limit: Int = 5) -> [String] {
+        var out: [String] = []
+        func walk(_ node: AXUIElement, _ level: Int) {
+            guard level < depth, out.count < limit,
+                  let children = attribute(node, kAXChildrenAttribute) as? [AXUIElement] else { return }
+            for child in children.prefix(20) {
+                guard out.count < limit else { return }
+                let text = label(child)
+                if !text.isEmpty {
+                    out.append(String(text.prefix(200)))
+                } else if string(child, kAXRoleAttribute) == "AXStaticText", let value = string(child, kAXValueAttribute) {
+                    out.append(String(value.prefix(200)))
+                }
+                walk(child, level + 1)
+            }
+        }
+        walk(element, 0)
+        return out
     }
 
     func focusedElement() -> AXUIElement? {
@@ -69,11 +104,15 @@ extension AXBridge {
 
     private func focusInfo() -> [String: Any] {
         let focused = focusedElement()
+        var pid: pid_t = 0
+        if let focused { AXUIElementGetPid(focused, &pid) }
         return [
             "ok": true,
             "secureInput": IsSecureEventInputEnabled(),
             "focusedSecure": focused.map(isSecure) ?? false,
             "focusedRole": focused.flatMap { string($0, kAXRoleAttribute) } ?? "",
+            "focusedLabel": String((focused.map(label) ?? "").prefix(200)),
+            "focusedPid": Int(pid),
         ]
     }
 
@@ -89,11 +128,53 @@ extension AXBridge {
         return nil
     }
 
+    /// The app and field keys are meant for, as they were when the call started.
+    struct FocusPin {
+        let pid: pid_t
+        let element: AXUIElement?
+        let token: String?
+    }
+
+    /// Pins the app in front (it must be `pid` when one is given) and its focused field.
+    private func pinFocus(_ request: AXRequest) -> (FocusPin?, [String: Any]?) {
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let wanted = request.int("pid").map { pid_t($0) } ?? front
+        guard let pid = wanted, front == pid else {
+            return (nil, fail("FOCUS_CHANGED", "Focus changed: the app the keys were for isn't in front any more, so nothing was typed."))
+        }
+        return (FocusPin(pid: pid, element: focusedElement(), token: request.string("token")), nil)
+    }
+
+    /// Why typing must stop now: the call was given up on, another app or
+    /// field took the keyboard, or secure entry came on. Nil to go on.
+    private func interrupted(_ pin: FocusPin, field: Bool = true) -> [String: Any]? {
+        if cancelled.contains(pin.token) {
+            return fail("CANCELLED", "Stopped: the call ran out of time.")
+        }
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier != pin.pid {
+            return fail("FOCUS_CHANGED", "Focus changed: another app came to the front, so Flow stopped.")
+        }
+        if field {
+            let now = focusedElement()
+            let same: Bool
+            switch (pin.element, now) {
+            case (nil, nil): same = true
+            case let (before?, after?): same = CFEqual(before, after)
+            default: same = false
+            }
+            if !same { return fail("FOCUS_CHANGED", "Focus changed: another field has the keyboard now, so Flow stopped.") }
+        }
+        if IsSecureEventInputEnabled() {
+            return fail("SECURE_INPUT", "Secure keyboard entry came on, so Flow stopped.")
+        }
+        return nil
+    }
+
     // MARK: Apps and windows
 
     private func activate(_ request: AXRequest) -> [String: Any] {
         guard let name = request.app else { return fail("APP_NOT_FOUND", "Say which app.") }
-        guard let app = findApp(name) else { return fail("APP_NOT_FOUND", "\(name) isn't open.") }
+        guard let app = findApp(name) else { return missingApp(name) }
         if isCollabute(app) {
             return fail("COLLABUTE_WINDOW", "That's Collabute itself; Flow doesn't act on its own windows.")
         }
@@ -101,7 +182,7 @@ extension AXBridge {
         if !bringToFront(app, window: wanted), let wanted {
             return fail("WINDOW_NOT_FOUND", "\(app.localizedName ?? name) has no window called \"\(wanted)\". Its windows: \(windowTitles(of: app).joined(separator: ", "))")
         }
-        return ["ok": true, "app": app.localizedName ?? name]
+        return ["ok": true, "app": app.localizedName ?? name, "bundleId": app.bundleIdentifier ?? "", "pid": Int(app.processIdentifier)]
     }
 
     /// Brings an app to the front, and the window whose title contains
@@ -129,13 +210,22 @@ extension AXBridge {
         return raised
     }
 
-    /// Presses a menu bar item by its titles, e.g. ["File", "New Window"].
+    /// A menu title as compared: case aside, without a trailing "…" or "...".
+    static func menuKey(_ text: String) -> String {
+        var key = text.trimmingCharacters(in: .whitespaces).lowercased()
+        for suffix in ["…", "..."] where key.hasSuffix(suffix) {
+            key.removeLast(suffix.count)
+        }
+        return key.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Presses a menu bar item by its exact titles, e.g. ["File", "New Window"].
+    /// `dryRun` only finds it and says what it found.
     private func menu(_ request: AXRequest) -> [String: Any] {
         let path = request.strings("path")
         guard !path.isEmpty else { return fail("INVALID_ARGS", "Say the menu path, e.g. File, New Window.") }
-        guard let name = request.app, let app = findApp(name) else {
-            return fail("APP_NOT_FOUND", "\(request.app ?? "That app") isn't open.")
-        }
+        guard let name = request.app else { return fail("APP_NOT_FOUND", "Say which app.") }
+        guard let app = findApp(name) else { return missingApp(name) }
         if isCollabute(app) {
             return fail("COLLABUTE_WINDOW", "That's Collabute itself; Flow doesn't act on its own windows.")
         }
@@ -152,31 +242,27 @@ extension AXBridge {
             }
             return children
         }
-        func normalized(_ text: String) -> String {
-            text.lowercased().replacingOccurrences(of: "…", with: "").replacingOccurrences(of: "...", with: "")
-                .trimmingCharacters(in: .whitespaces)
-        }
         var current = bar
-        var pressed: [String] = []
+        var resolved: [String] = []
         for wanted in path {
             let options = items(of: current).map { ($0, string($0, kAXTitleAttribute) ?? "") }.filter { !$0.1.isEmpty }
-            let key = normalized(wanted)
-            guard let match = options.first(where: { normalized($0.1) == key })
-                ?? options.first(where: { normalized($0.1).hasPrefix(key) })
-                ?? options.first(where: { normalized($0.1).contains(key) })
-            else {
+            let key = Self.menuKey(wanted)
+            guard let match = options.first(where: { Self.menuKey($0.1) == key }) else {
                 let titles = options.map(\.1).prefix(40).joined(separator: ", ")
-                return fail("ELEMENT_NOT_FOUND", "No menu item \"\(wanted)\"\(pressed.isEmpty ? "" : " under \(pressed.joined(separator: " > "))"). There is: \(titles)")
+                return fail("ELEMENT_NOT_FOUND", "No menu item called exactly \"\(wanted)\"\(resolved.isEmpty ? "" : " under \(resolved.joined(separator: " > "))"). There is: \(titles)")
             }
             current = match.0
-            pressed.append(match.1)
+            resolved.append(match.1)
         }
         if let enabled = attribute(current, kAXEnabledAttribute) as? Bool, !enabled {
-            return fail("FAILED", "\(pressed.joined(separator: " > ")) is greyed out right now.")
+            return fail("FAILED", "\(resolved.joined(separator: " > ")) is greyed out right now.")
+        }
+        if request.bool("dryRun") {
+            return ["ok": true, "resolved": resolved, "app": app.localizedName ?? name, "bundleId": app.bundleIdentifier ?? ""]
         }
         let result = AXUIElementPerformAction(current, kAXPressAction as CFString)
-        guard result == .success else { return fail("PRESS_FAILED", "Couldn't press \(pressed.joined(separator: " > ")) (\(result.rawValue)).") }
-        return ["ok": true, "pressed": pressed]
+        guard result == .success else { return fail("PRESS_FAILED", "Couldn't press \(resolved.joined(separator: " > ")) (\(result.rawValue)).") }
+        return ["ok": true, "pressed": resolved]
     }
 
     // MARK: Mouse
@@ -275,29 +361,56 @@ extension AXBridge {
         }
     }
 
+    /// One or more strokes (`strokes: [{keyCode, flags}]`, or one
+    /// `keyCode`/`flags`), `repeat` times, into the pinned app. A key may move
+    /// focus (Tab does), so only the app is checked between strokes.
     private func key(_ request: AXRequest) -> [String: Any] {
-        guard let code = request.int("keyCode"), (0...127).contains(code) else {
-            return fail("INVALID_ARGS", "keyCode is needed.")
+        var strokes: [(CGKeyCode, CGEventFlags)] = []
+        if let list = request.args["strokes"] as? [[String: Any]] {
+            for stroke in list {
+                guard let code = (stroke["keyCode"] as? NSNumber)?.intValue, (0...127).contains(code) else {
+                    return fail("INVALID_ARGS", "Each stroke needs a keyCode.")
+                }
+                let flags = (stroke["flags"] as? NSNumber)?.uint64Value ?? 0
+                strokes.append((CGKeyCode(code), CGEventFlags(rawValue: flags)))
+            }
+        } else if let code = request.int("keyCode"), (0...127).contains(code) {
+            strokes.append((CGKeyCode(code), CGEventFlags(rawValue: UInt64(max(0, request.double("flags") ?? 0)))))
         }
-        let flags = CGEventFlags(rawValue: UInt64(max(0, request.double("flags") ?? 0)))
+        guard !strokes.isEmpty, strokes.count <= 10 else { return fail("INVALID_ARGS", "keyCode is needed.") }
+        if let blocked = secureBlock() { return blocked }
+        let (pinned, failure) = pinFocus(request)
+        guard let pin = pinned else { return failure ?? fail("FOCUS_CHANGED", "Focus changed.") }
+        defer { cancelled.remove(pin.token) }
         let times = max(1, min(request.int("repeat") ?? 1, 50))
         for _ in 0..<times {
-            postKey(CGKeyCode(code), flags: flags)
-            usleep(30_000)
+            for (code, flags) in strokes {
+                if let stop = interrupted(pin, field: false) { return stop }
+                postKey(code, flags: flags)
+                usleep(30_000)
+            }
         }
         return ["ok": true]
     }
 
-    /// Types text as keyboard input into whatever has focus. Line breaks are
-    /// Return and tabs are Tab, as if typed.
+    /// Types text as keyboard input into the pinned app and field. Line
+    /// breaks are Return and tabs are Tab, as if typed; other control
+    /// characters are refused. Stops if focus moves or the call is given up on.
     private func typeText(_ request: AXRequest) -> [String: Any] {
-        guard let raw = request.args["text"] as? String, !raw.isEmpty else { return fail("INVALID_ARGS", "Nothing to type.") }
+        guard let text = request.args["text"] as? String, !text.isEmpty else { return fail("INVALID_ARGS", "Nothing to type.") }
+        if text.unicodeScalars.contains(where: { ($0.value < 0x20 && $0 != "\n" && $0 != "\t") || $0.value == 0x7F }) {
+            return fail("INVALID_ARGS", "Only line breaks and tabs can be typed among control characters.")
+        }
         if let blocked = secureBlock() { return blocked }
-        let text = raw.replacingOccurrences(of: "\r\n", with: "\n")
+        let (pinned, failure) = pinFocus(request)
+        guard let pin = pinned else { return failure ?? fail("FOCUS_CHANGED", "Focus changed.") }
+        defer { cancelled.remove(pin.token) }
         let source = CGEventSource(stateID: .combinedSessionState)
         var chunk: [UniChar] = []
-        func flush() {
-            guard !chunk.isEmpty else { return }
+        var typed = 0
+        func flush() -> [String: Any]? {
+            guard !chunk.isEmpty else { return nil }
+            if let stop = interrupted(pin) { return stop }
             for keyDown in [true, false] {
                 guard let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: keyDown) else { continue }
                 event.flags = []
@@ -306,24 +419,91 @@ extension AXBridge {
             }
             chunk.removeAll()
             usleep(12_000)
+            return nil
+        }
+        func stopped(_ body: [String: Any]) -> [String: Any] {
+            var body = body
+            body["typed"] = typed
+            return body
         }
         for scalar in text.unicodeScalars {
             switch scalar {
-            case "\n", "\r":
-                flush()
-                postKey(CGKeyCode(kVK_Return), flags: [])
-                usleep(12_000)
-            case "\t":
-                flush()
-                postKey(CGKeyCode(kVK_Tab), flags: [])
+            case "\n", "\t":
+                if let stop = flush() { return stopped(stop) }
+                if let stop = interrupted(pin) { return stopped(stop) }
+                postKey(CGKeyCode(scalar == "\n" ? kVK_Return : kVK_Tab), flags: [])
                 usleep(12_000)
             default:
                 chunk.append(contentsOf: String(scalar).utf16)
-                if chunk.count >= 16 { flush() }
+                if chunk.count >= 16, let stop = flush() { return stopped(stop) }
             }
+            typed += 1
         }
-        flush()
-        return ["ok": true, "typed": text.count]
+        if let stop = flush() { return stopped(stop) }
+        return ["ok": true, "typed": typed]
+    }
+
+    // MARK: Clipboard
+
+    static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
+    static let concealedType = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+
+    /// Pastes text into the pinned app and field: the clipboard's items (every
+    /// type) are kept, Flow's text goes on marked transient so clipboard
+    /// managers skip it, ⌘V, then the user's items come back unless something
+    /// else changed the clipboard meanwhile. `submit` presses Return after.
+    private func paste(_ request: AXRequest) -> [String: Any] {
+        guard let text = request.args["text"] as? String, !text.isEmpty else { return fail("INVALID_ARGS", "Nothing to paste.") }
+        if let blocked = secureBlock() { return blocked }
+        let (pinned, failure) = pinFocus(request)
+        guard let pin = pinned else { return failure ?? fail("FOCUS_CHANGED", "Focus changed.") }
+        defer { cancelled.remove(pin.token) }
+        let board = NSPasteboard.general
+        let saved: [[(NSPasteboard.PasteboardType, Data)]] = (board.pasteboardItems ?? []).map { item in
+            item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
+        }
+        board.clearContents()
+        let item = NSPasteboardItem()
+        item.setString(text, forType: .string)
+        item.setData(Data(), forType: Self.transientType)
+        board.writeObjects([item])
+        let ours = board.changeCount
+        var stop = interrupted(pin)
+        if stop == nil {
+            postKey(CGKeyCode(kVK_ANSI_V), flags: .maskCommand)
+            usleep(400_000)
+        }
+        if board.changeCount == ours {
+            board.clearContents()
+            let items = saved.filter { !$0.isEmpty }.map { types -> NSPasteboardItem in
+                let restored = NSPasteboardItem()
+                for (type, data) in types { restored.setData(data, forType: type) }
+                return restored
+            }
+            if !items.isEmpty { board.writeObjects(items) }
+        }
+        if let stop { return stop }
+        if request.bool("submit") {
+            stop = interrupted(pin)
+            if let stop { return stop }
+            postKey(CGKeyCode(kVK_Return), flags: [])
+        }
+        return ["ok": true, "pasted": text.count]
+    }
+
+    /// Reads or sets the clipboard's text. What a password manager marked
+    /// concealed is never read.
+    func clipboard(_ request: AXRequest) -> [String: Any] {
+        let board = NSPasteboard.general
+        if request.string("action") == "set" {
+            board.clearContents()
+            board.setString(request.args["text"] as? String ?? "", forType: .string)
+            return ["ok": true]
+        }
+        if board.types?.contains(Self.concealedType) == true {
+            return fail("CONCEALED", "The clipboard holds something marked private (a password manager put it there), so Flow doesn't read it.")
+        }
+        return ["ok": true, "text": board.string(forType: .string) ?? ""]
     }
 
     // MARK: Screenshots
@@ -340,7 +520,7 @@ extension AXBridge {
         var target: NSRunningApplication?
         if !wholeScreen {
             if let name = request.app {
-                guard let found = findApp(name) else { return fail("APP_NOT_FOUND", "\(name) isn't open.") }
+                guard let found = findApp(name) else { return missingApp(name) }
                 target = found
             } else {
                 target = frontApp()

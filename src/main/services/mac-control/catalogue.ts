@@ -175,25 +175,26 @@ export const MAC_TOOL_DESCRIPTIONS: Record<MacToolName, string> = {
   mac_focus:
     "Bring an open app to the front, and the window whose title contains `window` above its others.",
   mac_click:
-    "Click an element by number from mac_read (ref), or at x/y pixels in the last mac_screenshot. A click that sends, posts, pays or deletes is held for the user's OK.",
+    "Click an element by number from mac_read (ref), or at x/y pixels in the last mac_screenshot. A click that sends, posts, pays or deletes, or lands on something with no label outside AI apps, terminals and editors, is held for the user's OK.",
   mac_fill:
     "Set a text field's value by number from mac_read. Password fields are refused.",
   mac_type:
-    "Type text with the keyboard into whatever has focus (bring the app forward with `app`). Password fields are refused.",
+    "Type text with the keyboard into whatever has focus (bring the app forward with `app`). \\n is Return and \\t is Tab; other control characters are refused. Line breaks and tabs are held for the user's OK except in AI apps, terminals, editors, Notes, TextEdit and iWork. Password fields are refused.",
   mac_paste:
-    "Paste text into whatever has focus through the clipboard, which is put back after; fastest for long text. submit presses Return after (held for the user's OK in mail and chat apps).",
+    "Paste text into whatever has focus through the clipboard, which is put back after; fastest for long text. submit presses Return after. submit or line breaks are held for the user's OK except in AI apps, terminals, editors, Notes, TextEdit and iWork.",
   mac_key:
-    'Press a key or combo, e.g. "return", "escape", "tab", "cmd+shift+t", "cmd+enter", "down". Return in mail and chat apps is held for the user\'s OK.',
+    'Press a key or combo, e.g. "return", "escape", "tab", "cmd+shift+t", "cmd+enter", "down", or a few in a row ("tab space"). Return, Space and ⌘⇧/⌘⌥ combos are held for the user\'s OK except in AI apps, terminals, editors, Notes, TextEdit and iWork.',
   mac_scroll:
     "Scroll the app in front (or at x/y pixels in the last screenshot) by lines.",
   mac_drag: "Drag from one point to another, in pixels of the last screenshot.",
   mac_menu:
-    'Choose a menu bar item by its titles, e.g. ["File", "New Window"].',
-  mac_clipboard: "Read the clipboard's text, or put text on it.",
+    'Choose a menu bar item by its exact titles, e.g. ["File", "New Window"]. One that sends or deletes is held for the user\'s OK.',
+  mac_clipboard:
+    "Read the clipboard's text, or put text on it. What a password manager marked private isn't read.",
   mac_applescript:
-    "Run AppleScript and get its result. Scripts that run shell commands, send, delete, press keys or power off are held for the user's OK.",
+    "Run AppleScript and get its result. Every script is shown to the user and held for their OK.",
   mac_shortcut:
-    'Run one of the user\'s Shortcuts by name, with optional text input. name "" lists them.',
+    'Run one of the user\'s Shortcuts by name, with optional text input (held for their OK). name "" lists them.',
 };
 
 /** Arguments checked against the tool's schema, plus the rules a shape can't say. */

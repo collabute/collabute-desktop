@@ -11,8 +11,8 @@ import ApplicationServices
 struct AXRequest {
     let id: String
     /// apps | frontmost | open | activate | tree | read | describe | press |
-    /// set_value | hit | click | type | key | scroll | drag | menu |
-    /// focus_info | screenshot | mouse | trusted
+    /// set_value | hit | click | type | key | paste | clipboard | scroll |
+    /// drag | menu | focus_info | screenshot | mouse | trusted | cancel
     let op: String
     let args: [String: Any]
 
@@ -53,6 +53,9 @@ struct AXRequest {
     /// open: a URL to open in `app`.
     var url: String? { string("url") }
     var maxNodes: Int? { int("maxNodes") }
+    /// Whose element numbers: Flow's own calls and each agent run keep
+    /// their own. "" for callers that don't say (the agents' `tree`).
+    var session: String { string("session") ?? "" }
 }
 
 /// Reads and drives other apps: the Accessibility API for reading, pressing
@@ -60,8 +63,12 @@ struct AXRequest {
 /// Flow clicks, types or scrolls. Password fields are listed but never filled
 /// or read.
 final class AXBridge {
-    var refs: [String: AXUIElement] = [:]
+    /// Element numbers from the last read, per session.
+    var refs: [String: [String: AXUIElement]] = [:]
+    private var refOrder: [String] = []
     let queue = DispatchQueue(label: "collabute.ax")
+    /// Calls Electron gave up on (timed out): typing stops at its next chunk.
+    let cancelled = TokenSet()
     /// The app the user last had in front other than Collabute, for when
     /// Collabute itself is in front (its window, the notch).
     var lastFront: pid_t?
@@ -87,12 +94,46 @@ final class AXBridge {
     }
 
     func handle(_ request: AXRequest) {
-        queue.async {
-            var reply = self.run(request)
-            reply["type"] = "ax_result"
-            reply["id"] = request.id
-            Outbound.send(reply)
+        // These two answer at once, never behind a long read or typing on the queue.
+        switch request.op {
+        case "cancel":
+            if let token = request.string("token") { cancelled.insert(token) }
+            reply(request, ["ok": true])
+            return
+        case "trusted":
+            reply(request, trustedState())
+            return
+        default:
+            break
         }
+        queue.async { self.reply(request, self.run(request)) }
+    }
+
+    private func reply(_ request: AXRequest, _ body: [String: Any]) {
+        var body = body
+        body["type"] = "ax_result"
+        body["id"] = request.id
+        Outbound.send(body)
+    }
+
+    /// Permissions and the lock. Screenshots need macOS 14, so below it
+    /// Screen Recording counts as off.
+    func trustedState() -> [String: Any] {
+        var screenRecording = false
+        if #available(macOS 14.0, *) { screenRecording = CGPreflightScreenCaptureAccess() }
+        return ["ok": true, "trusted": AXIsProcessTrusted(), "screenRecording": screenRecording, "locked": screenLocked()]
+    }
+
+    func storeRefs(_ found: [String: AXUIElement], session: String) {
+        refs[session] = found
+        refOrder.removeAll { $0 == session }
+        refOrder.append(session)
+        while refOrder.count > 16 { refs.removeValue(forKey: refOrder.removeFirst()) }
+    }
+
+    func element(_ request: AXRequest) -> AXUIElement? {
+        guard let ref = request.ref else { return nil }
+        return refs[request.session]?[ref]
     }
 
     func fail(_ code: String, _ message: String) -> [String: Any] {
@@ -107,7 +148,7 @@ final class AXBridge {
     private func run(_ request: AXRequest) -> [String: Any] {
         switch request.op {
         case "trusted":
-            return ["ok": true, "trusted": AXIsProcessTrusted(), "screenRecording": CGPreflightScreenCaptureAccess(), "locked": screenLocked()]
+            return trustedState()
         case "mouse":
             let point = NSEvent.mouseLocation
             // Seconds since the physical mouse or trackpad last moved. Software
@@ -132,8 +173,9 @@ final class AXBridge {
         if screenLocked() {
             return fail("SCREEN_LOCKED", "The Mac is locked, so apps can't be read or used until the user unlocks it.")
         }
-        // A screenshot needs Screen Recording, not Accessibility.
+        // A screenshot needs Screen Recording, not Accessibility; the clipboard neither.
         if request.op == "screenshot" { return screenshot(request) }
+        if request.op == "clipboard" { return clipboard(request) }
         guard AXIsProcessTrusted() else {
             return fail("ACCESSIBILITY_DENIED", "Collabute needs Accessibility permission (System Settings → Privacy & Security → Accessibility).")
         }
@@ -143,7 +185,7 @@ final class AXBridge {
         case "read":
             return tree(request, legacy: false)
         case "describe", "press", "set_value":
-            guard let ref = request.ref, let element = refs[ref] else {
+            guard let element = element(request) else {
                 return fail("UNKNOWN_REF", "No element \(request.ref ?? "") in the last read. Read the app again.")
             }
             if request.op == "describe" { return ["ok": true].merging(describe(element)) { a, _ in a } }
@@ -170,18 +212,50 @@ final class AXBridge {
         return nil
     }
 
+    /// An open app by name or bundle id: an exact match (case aside) first,
+    /// then a name that starts with or contains it, only when just one app does.
     func findApp(_ name: String) -> NSRunningApplication? {
-        let wanted = name.lowercased().replacingOccurrences(of: ".app", with: "")
+        let wanted = Self.appKey(name)
+        guard !wanted.isEmpty else { return nil }
         let running = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }
-        if let exact = running.first(where: {
-            $0.bundleIdentifier?.lowercased() == wanted || $0.localizedName?.lowercased() == wanted
-        }) {
-            return exact
+        let exact = running.filter {
+            $0.bundleIdentifier?.lowercased() == wanted || Self.appKey($0.localizedName ?? "") == wanted
         }
-        // "Chrome" for Google Chrome, "Teams" for Microsoft Teams.
-        let regular = running.filter { $0.activationPolicy == .regular }
-        return regular.first { ($0.localizedName?.lowercased() ?? "").hasPrefix(wanted) }
-            ?? regular.first { ($0.localizedName?.lowercased() ?? "").contains(wanted) }
+        if let app = exact.first(where: { $0.activationPolicy == .regular }) ?? exact.first { return app }
+        // "Chrome" for Google Chrome, "Teams" for Microsoft Teams, but never a guess between two.
+        let prefixed = fuzzyApps(wanted, prefix: true)
+        if !prefixed.isEmpty { return prefixed.count == 1 ? prefixed[0] : nil }
+        let containing = fuzzyApps(wanted, prefix: false)
+        return containing.count == 1 ? containing[0] : nil
+    }
+
+    static func appKey(_ name: String) -> String {
+        var key = name.trimmingCharacters(in: .whitespaces).lowercased()
+        if key.hasSuffix(".app") { key.removeLast(4) }
+        return key
+    }
+
+    /// Open apps whose name starts with (or contains) `wanted`, one per app.
+    private func fuzzyApps(_ wanted: String, prefix: Bool) -> [NSRunningApplication] {
+        var seen: Set<String> = []
+        return NSWorkspace.shared.runningApplications.filter { app in
+            guard !app.isTerminated, app.activationPolicy == .regular else { return false }
+            let name = Self.appKey(app.localizedName ?? "")
+            guard prefix ? name.hasPrefix(wanted) : name.contains(wanted) else { return false }
+            return seen.insert(app.bundleIdentifier ?? name).inserted
+        }
+    }
+
+    /// Why `name` didn't find one app: not open, or more than one fits.
+    func missingApp(_ name: String) -> [String: Any] {
+        let wanted = Self.appKey(name)
+        var options = fuzzyApps(wanted, prefix: true)
+        if options.isEmpty { options = fuzzyApps(wanted, prefix: false) }
+        if options.count > 1 {
+            let names = options.compactMap(\.localizedName).prefix(8).joined(separator: ", ")
+            return fail("APP_NOT_FOUND", "\(name) could be \(names). Say which.")
+        }
+        return fail("APP_NOT_FOUND", "\(name) isn't open.")
     }
 
     func appURL(_ name: String) -> URL? {
@@ -254,6 +328,7 @@ final class AXBridge {
             "ok": true,
             "app": app.localizedName ?? "",
             "bundleId": app.bundleIdentifier ?? "",
+            "pid": Int(app.processIdentifier),
             "windowTitle": String(title.prefix(300)),
             "collabuteInFront": collabuteInFront,
         ]
@@ -364,6 +439,7 @@ final class AXBridge {
         if AXUIElementGetPid(element, &pid) == .success, let app = NSRunningApplication(processIdentifier: pid) {
             info["app"] = app.localizedName ?? ""
             info["bundleId"] = app.bundleIdentifier ?? ""
+            info["pid"] = Int(pid)
             info["collabute"] = isCollabute(app)
         }
         if let rect = frame(element) {
@@ -379,9 +455,11 @@ final class AXBridge {
 
     /// Electron and Chromium apps only expose their web content once an
     /// assistive app asks for it; the first read after waits for it to fill in.
-    func enableWebContent(_ app: NSRunningApplication) {
+    /// True when it was switched on just now, so a hit-test is worth repeating.
+    @discardableResult
+    func enableWebContent(_ app: NSRunningApplication) -> Bool {
         let pid = app.processIdentifier
-        guard !webEnabled.contains(pid) else { return }
+        guard !webEnabled.contains(pid) else { return false }
         webEnabled.insert(pid)
         let root = AXUIElementCreateApplication(pid)
         let bundleId = (app.bundleIdentifier ?? "").lowercased()
@@ -389,14 +467,16 @@ final class AXBridge {
             FileManager.default.fileExists(atPath: $0.appendingPathComponent("Contents/Frameworks/Electron Framework.framework").path)
         } ?? false
         let chromium = Self.chromiumBrowsers.contains { bundleId.hasPrefix($0) }
-        guard electron || chromium else { return }
+        guard electron || chromium else { return false }
         // Electron reads AXManualAccessibility; Chromium browsers AXEnhancedUserInterface
         // (only set on them: other apps animate windows oddly with it on).
         let name = electron ? "AXManualAccessibility" : "AXEnhancedUserInterface"
-        if (attribute(root, name) as? Bool) == true { return }
+        if (attribute(root, name) as? Bool) == true { return false }
         if AXUIElementSetAttributeValue(root, name as CFString, kCFBooleanTrue) == .success {
             usleep(600_000)
+            return true
         }
+        return false
     }
 
     /// One element's attributes in a single round trip.
@@ -426,7 +506,8 @@ final class AXBridge {
         let running: NSRunningApplication
         if let name = request.app {
             guard let found = findApp(name) else {
-                return fail(legacy ? "APP_NOT_RUNNING" : "APP_NOT_FOUND", "\(name) isn't open. Open it first.")
+                if !legacy { return missingApp(name) }
+                return fail("APP_NOT_RUNNING", "\(name) isn't open. Open it first.")
             }
             running = found
         } else if !legacy, let front = frontApp() {
@@ -443,7 +524,7 @@ final class AXBridge {
             return fail("NO_WINDOW", "\(name) has no open window.")
         }
 
-        refs.removeAll()
+        var found: [String: AXUIElement] = [:]
         let query = legacy ? nil : request.string("query")?.lowercased()
         let maxNodes = legacy
             ? min(max(request.maxNodes ?? 400, 20), 1500)
@@ -483,7 +564,7 @@ final class AXBridge {
             if interesting {
                 count += 1
                 let ref = "e\(count)"
-                refs[ref] = element
+                found[ref] = element
                 var line = "\(String(repeating: "  ", count: min(depth, 8)))[\(ref)] \(secure ? "AXSecureTextField" : role)"
                 if !text.isEmpty { line += " \"\(String(text.prefix(legacy ? 120 : 200)))\"" }
                 if secure {
@@ -504,6 +585,7 @@ final class AXBridge {
             for child in children { walk(child, depth: depth + 1) }
         }
         walk(window, depth: 0)
+        storeRefs(found, session: request.session)
 
         var text = lines.joined(separator: "\n")
         let cap = legacy ? 30_000 : 60_000
@@ -553,6 +635,34 @@ final class AXBridge {
             return fail("SET_FAILED", "Couldn't fill it (\(result.rawValue)).")
         }
         return ["ok": true, "value": String((string(element, kAXValueAttribute) ?? value).prefix(300))]
+    }
+}
+
+/// Tokens set from the stdin thread and read on the AX queue.
+final class TokenSet: @unchecked Sendable {
+    private let lock = NSLock()
+    private var tokens: Set<String> = []
+
+    func insert(_ token: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        // Cancels for calls that already finished pile up; drop them now and then.
+        if tokens.count > 200 { tokens.removeAll() }
+        tokens.insert(token)
+    }
+
+    func contains(_ token: String?) -> Bool {
+        guard let token else { return false }
+        lock.lock()
+        defer { lock.unlock() }
+        return tokens.contains(token)
+    }
+
+    func remove(_ token: String?) {
+        guard let token else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        tokens.remove(token)
     }
 }
 

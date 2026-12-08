@@ -29,7 +29,16 @@ export type VoiceTurnEvent =
       title: string;
       detail: string;
       text: string;
-      confirmation: { pendingId: string; kind: string } | null;
+      /**
+       * Something waits on a yes. A Mac action (`mac_action`) brings what it
+       * does (`title`) and what it would type, run or paste (`preview`).
+       */
+      confirmation: {
+        pendingId: string;
+        kind: string;
+        title?: string;
+        preview?: string;
+      } | null;
       /** Older servers don't send it. */
       connect?: VoiceConnectPrompt | null;
     }

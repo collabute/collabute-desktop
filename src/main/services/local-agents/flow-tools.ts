@@ -12,7 +12,10 @@ import {
   MAC_TOOL_NAMES,
   MAC_TOOL_SCHEMAS,
 } from "../mac-control/catalogue";
-import type { MacControlResponse } from "../mac-control/executor";
+import type {
+  MacCallOptions,
+  MacControlResponse,
+} from "../mac-control/executor";
 import type {
   ApprovalDecision,
   ApprovalRequest,
@@ -379,14 +382,20 @@ const MAC_TOOLS: FlowTool[] = MAC_TOOL_NAMES.map((name) => ({
   inputSchema: MAC_TOOL_SCHEMAS[name],
   run: async (ctx, args) => {
     const mac = ctx.host.mac!;
-    const first = await mac.call(name, args);
+    // The call is held under this id; the yes only runs it if its target is unchanged.
+    const options: MacCallOptions = {
+      callId: `mac-${randomUUID()}`,
+      session: ctx.runId,
+    };
+    const first = await mac.call(name, args, options);
     if (first.ok || first.error.code !== "NEEDS_APPROVAL")
       return macOutput(first);
     const title = first.approval?.title ?? `Use ${name}`;
     const decision = await ctx.approve({
-      id: `mac-${randomUUID()}`,
+      id: options.callId!,
       kind: "send",
       title: title.slice(0, 160),
+      ...(first.approval?.preview ? { detail: first.approval.preview } : {}),
       canAllowForRun: false,
     });
     if (decision === "deny") {
@@ -398,7 +407,7 @@ const MAC_TOOLS: FlowTool[] = MAC_TOOL_NAMES.map((name) => ({
         })
       );
     }
-    const second = await mac.call(name, args, { approved: true });
+    const second = await mac.call(name, args, { ...options, approved: true });
     return macOutput(
       second,
       second.ok

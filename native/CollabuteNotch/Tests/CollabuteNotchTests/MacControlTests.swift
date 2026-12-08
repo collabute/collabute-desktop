@@ -16,6 +16,36 @@ final class MacControlTests: XCTestCase {
         XCTAssertFalse(request?.bool("missing") ?? true)
     }
 
+    func testCarriesTheCallersSession() {
+        XCTAssertEqual(AXRequest(line: #"{"type":"ax","ax":{"id":"r1","op":"read","session":"run-7"}}"#)?.session, "run-7")
+        // The agents' `tree` doesn't say: it gets the shared default.
+        XCTAssertEqual(AXRequest(line: #"{"type":"ax","ax":{"id":"r2","op":"tree","app":"Notes"}}"#)?.session, "")
+    }
+
+    func testMenuTitlesMatchExactlyApartFromCaseAndATrailingEllipsis() {
+        XCTAssertEqual(AXBridge.menuKey("Save As…"), AXBridge.menuKey("save as"))
+        XCTAssertEqual(AXBridge.menuKey("Export..."), "export")
+        XCTAssertEqual(AXBridge.menuKey(" New Window "), "new window")
+        // Only a trailing ellipsis goes; a prefix is never enough.
+        XCTAssertNotEqual(AXBridge.menuKey("Delete All"), AXBridge.menuKey("Delete"))
+        XCTAssertEqual(AXBridge.menuKey("…Open"), "…open")
+    }
+
+    func testAppNamesCompareWithoutCaseOrDotApp() {
+        XCTAssertEqual(AXBridge.appKey("Safari.app"), "safari")
+        XCTAssertEqual(AXBridge.appKey("  Google Chrome "), "google chrome")
+    }
+
+    func testCancelledTokensAreRemembered() {
+        let tokens = TokenSet()
+        XCTAssertFalse(tokens.contains("t1"))
+        tokens.insert("t1")
+        XCTAssertTrue(tokens.contains("t1"))
+        XCTAssertFalse(tokens.contains(nil))
+        tokens.remove("t1")
+        XCTAssertFalse(tokens.contains("t1"))
+    }
+
     func testKeepsTheOriginalOpsArguments() {
         let request = AXRequest(line: #"{"type":"ax","ax":{"id":"r1","op":"tree","app":"Safari","maxNodes":200,"ref":"e4","value":""}}"#)
         XCTAssertEqual(request?.app, "Safari")

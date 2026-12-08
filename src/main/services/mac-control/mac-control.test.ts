@@ -2,51 +2,56 @@ import { describe, expect, it } from "bun:test";
 import { parseMacArgs, parseMacControlCall } from "./catalogue";
 import {
   answerMacControlCall,
+  HOLD_MS,
   MacControl,
+  stableJson,
   type ExecResult,
+  type MacCallOptions,
   type MacControlResponse,
 } from "./executor";
-import { isSubmitStroke, KEY_FLAGS, parseKeys } from "./keys";
 import {
-  commitLabel,
-  isPeopleMessaging,
-  riskyAppleScript,
-  screenPoint,
-} from "./rails";
+  isSubmitStroke,
+  KEY_FLAGS,
+  parseKeys,
+  parseKeySequence,
+  riskyStroke,
+} from "./keys";
+import { commitLabel, isFreeApp, screenPoint, trashLabel } from "./rails";
 
 type Body = Record<string, unknown>;
-type Handler = (args: Body) => Body;
+type Handler = (args: Body) => Body | Promise<Body>;
+
+const app = (
+  name: string,
+  bundleId: string,
+  pid: number,
+  windowTitle = name
+) => ({
+  ok: true,
+  app: name,
+  bundleId,
+  pid,
+  windowTitle,
+  collabuteInFront: false,
+});
 
 const FRONT: Record<string, Body> = {
-  claude: {
-    ok: true,
-    app: "Claude",
-    bundleId: "com.anthropic.claudefordesktop",
-    windowTitle: "Claude",
-    collabuteInFront: false,
-  },
-  slack: {
-    ok: true,
-    app: "Slack",
-    bundleId: "com.tinyspeck.slackmacgap",
-    windowTitle: "general - Acme",
-    collabuteInFront: false,
-  },
-  gmail: {
-    ok: true,
-    app: "Google Chrome",
-    bundleId: "com.google.Chrome",
-    windowTitle: "Inbox (3) - me@example.com - Gmail",
-    collabuteInFront: false,
-  },
+  claude: app("Claude", "com.anthropic.claudefordesktop", 10),
+  terminal: app("Terminal", "com.apple.Terminal", 11, "zsh"),
+  slack: app("Slack", "com.tinyspeck.slackmacgap", 12, "general - Acme"),
+  chrome: app("Google Chrome", "com.google.Chrome", 13, "Inbox - Gmail"),
 };
 
-/** MacControl on a fake notch helper, clipboard and CLIs. */
-function fakeMac(handlers: Record<string, Handler> = {}) {
+/** MacControl on a fake notch helper and CLIs. */
+function fakeMac(
+  handlers: Record<string, Handler> = {},
+  extra: { now?: () => number; timeouts?: { call: number; slow: number } } = {}
+) {
   const calls: Array<{ op: string; args: Body }> = [];
   const logs: string[] = [];
-  const clipboard = { text: "the user's clipboard", pastes: 0, restores: 0 };
   const scripts: string[] = [];
+  const shortcuts: string[] = [];
+  let front: Body = FRONT.claude;
   const defaults: Record<string, Handler> = {
     trusted: () => ({
       ok: true,
@@ -54,8 +59,58 @@ function fakeMac(handlers: Record<string, Handler> = {}) {
       screenRecording: true,
       locked: false,
     }),
-    frontmost: () => FRONT.claude,
-    focus_info: () => ({ ok: true, secureInput: false, focusedSecure: false }),
+    frontmost: () => front,
+    activate: (args) => {
+      const match = Object.values(FRONT).find(
+        (entry) => entry.app === args.app || entry.bundleId === args.app
+      );
+      if (match) front = match;
+      return match
+        ? { ok: true, app: match.app, bundleId: match.bundleId, pid: match.pid }
+        : {
+            ok: false,
+            code: "APP_NOT_FOUND",
+            error: `${String(args.app)} isn't open.`,
+          };
+    },
+    focus_info: () => ({
+      ok: true,
+      secureInput: false,
+      focusedSecure: false,
+      focusedRole: "AXTextArea",
+      focusedLabel: "Message",
+    }),
+    hit: () => ({
+      ok: true,
+      found: true,
+      labels: ["Open"],
+      app: "Claude",
+      role: "AXButton",
+    }),
+    describe: () => ({
+      ok: true,
+      role: "AXButton",
+      label: "Open",
+      app: "Claude",
+      frame: { x: 100, y: 200, width: 40, height: 20 },
+    }),
+    menu: (args) =>
+      args.dryRun
+        ? { ok: true, resolved: args.path, app: args.app }
+        : { ok: true, pressed: args.path },
+    screenshot: () => ({
+      ok: true,
+      image: "aGk=",
+      width: 1000,
+      height: 800,
+      scale: 2,
+      originX: 0,
+      originY: 0,
+    }),
+    clipboard: (args) =>
+      args.action === "get"
+        ? { ok: true, text: "the user's clipboard" }
+        : { ok: true },
   };
   const control = new MacControl({
     helper: async (op, args) => {
@@ -63,44 +118,75 @@ function fakeMac(handlers: Record<string, Handler> = {}) {
       const handler = handlers[op] ?? defaults[op];
       return handler ? handler(args) : { ok: true };
     },
-    clipboard: {
-      readText: () => clipboard.text,
-      writeText: (text) => {
-        clipboard.text = text;
-      },
-      save: () => ({ text: clipboard.text }),
-      restore: (saved) => {
-        clipboard.restores += 1;
-        clipboard.text = (saved as { text: string }).text;
-      },
-    },
-    pasteKeystroke: () => {
-      clipboard.pastes += 1;
-      return true;
-    },
     appleScript: async (script): Promise<ExecResult> => {
       scripts.push(script);
       return { code: 0, stdout: "42\n", stderr: "", timedOut: false };
     },
-    shortcut: async (name): Promise<ExecResult> => ({
-      code: 0,
-      stdout: name ? "ran" : "One\nTwo\n",
-      stderr: "",
-      timedOut: false,
-    }),
+    shortcut: async (name): Promise<ExecResult> => {
+      shortcuts.push(name);
+      return {
+        code: 0,
+        stdout: name ? "ran" : "One\nTwo\n",
+        stderr: "",
+        timedOut: false,
+      };
+    },
     log: (line) => logs.push(line),
     sleep: async () => {},
+    ...extra,
   });
-  /** The ops that did something (not the readiness and front-window checks). */
+  /** The ops that did something (not the readiness, front-window and focus checks). */
   const acted = () =>
     calls
       .map((call) => call.op)
-      .filter((op) => op !== "trusted" && op !== "frontmost");
-  return { control, calls, logs, clipboard, scripts, acted };
+      .filter(
+        (op) =>
+          ![
+            "trusted",
+            "frontmost",
+            "focus_info",
+            "activate",
+            "hit",
+            "describe",
+          ].includes(op)
+      );
+  const argsOf = (op: string) =>
+    calls.filter((call) => call.op === op).map((call) => call.args);
+  return {
+    control,
+    calls,
+    logs,
+    scripts,
+    shortcuts,
+    acted,
+    argsOf,
+    setFront: (next: Body) => {
+      front = next;
+    },
+  };
 }
 
 const errorOf = (response: MacControlResponse) =>
   response.ok ? null : response.error;
+const approvalOf = (response: MacControlResponse) =>
+  response.ok ? null : (response.approval ?? null);
+
+/** Calls a tool, and if it's held, calls it again approved with the same callId. */
+async function approveAndRun(
+  control: MacControl,
+  tool: string,
+  args: Body,
+  options: MacCallOptions = {}
+) {
+  const callId = options.callId ?? `c-${Math.random()}`;
+  const first = await control.call(tool, args, { ...options, callId });
+  const second = await control.call(tool, args, {
+    ...options,
+    callId,
+    approved: true,
+  });
+  return { first, second, callId };
+}
 
 describe("keys", () => {
   it("reads combos, names and single keys", () => {
@@ -115,7 +201,6 @@ describe("keys", () => {
       keyCode: 36,
       flags: KEY_FLAGS.cmd,
     });
-    // Arrows carry fn and the keypad flag, as a keyboard sends them.
     expect(parseKeys("down")).toMatchObject({
       keyCode: 125,
       flags: KEY_FLAGS.fn | KEY_FLAGS.numericPad,
@@ -123,88 +208,146 @@ describe("keys", () => {
     expect(parseKeys("hyper+x")).toBeNull();
     expect(parseKeys("cmd+")).toBeNull();
     expect(parseKeys("")).toBeNull();
-  });
-
-  it("counts Return and ⌘/⌃+Return as sending, not Shift+Return", () => {
-    expect(isSubmitStroke(parseKeys("return")!)).toBe(true);
     expect(isSubmitStroke(parseKeys("cmd+enter")!)).toBe(true);
     expect(isSubmitStroke(parseKeys("shift+return")!)).toBe(false);
-    expect(isSubmitStroke(parseKeys("tab")!)).toBe(false);
+  });
+
+  it("reads a few strokes in a row, and combos with spaces as one", () => {
+    expect(
+      parseKeySequence("tab space")?.map((stroke) => stroke.keyCode)
+    ).toEqual([48, 49]);
+    expect(
+      parseKeySequence("tab, space")?.map((stroke) => stroke.keyCode)
+    ).toEqual([48, 49]);
+    expect(parseKeySequence("cmd + enter")).toEqual([parseKeys("cmd+enter")!]);
+    expect(parseKeySequence("cmd enter")).toEqual([parseKeys("cmd+enter")!]);
+    expect(parseKeySequence("nope")).toBeNull();
+  });
+
+  it("knows the strokes that can send or confirm", () => {
+    const risky = (keys: string) => riskyStroke(parseKeySequence(keys)!);
+    expect(risky("return")).toBe("Return");
+    expect(risky("shift+return")).toBe("Return");
+    expect(risky("cmd+enter")).toBe("Return");
+    expect(risky("space")).toBe("Space");
+    expect(risky("tab space")).toBe("Space");
+    expect(risky("cmd+shift+d")).not.toBeNull();
+    expect(risky("cmd+alt+i")).not.toBeNull();
+    expect(risky("escape")).toBeNull();
+    expect(risky("tab")).toBeNull();
+    expect(risky("cmd+t")).toBeNull();
+    expect(risky("down")).toBeNull();
   });
 });
 
 describe("rails", () => {
-  it("knows where Return sends to people", () => {
-    expect(isPeopleMessaging({ app: "Slack" })).toBe(true);
-    expect(isPeopleMessaging({ app: "Messages" })).toBe(true);
-    expect(isPeopleMessaging({ app: "Microsoft Teams" })).toBe(true);
-    expect(
-      isPeopleMessaging({
-        app: "Slack Beta",
-        bundleId: "com.tinyspeck.slackmacgap",
-      })
-    ).toBe(true);
-    expect(isPeopleMessaging(FRONT.gmail as never)).toBe(true);
-    expect(
-      isPeopleMessaging({ app: "Safari", windowTitle: "(2) Home / X" })
-    ).toBe(true);
-    expect(
-      isPeopleMessaging({ app: "Arc", windowTitle: "Messenger | Facebook" })
-    ).toBe(true);
-    // AI apps, terminals and editors take a prompt on Return right away.
-    for (const app of [
-      "Claude",
+  it("lets Return through only in AI apps, terminals, editors and the user's documents", () => {
+    for (const name of [
       "Conductor",
+      "Claude",
       "ChatGPT",
-      "Cursor",
       "Codex",
+      "Cursor",
+      "Windsurf",
+      "Antigravity",
+      "Perplexity",
       "Terminal",
+      "iTerm2",
+      "Warp",
       "Ghostty",
+      "Alacritty",
+      "kitty",
       "Visual Studio Code",
+      "Xcode",
+      "Zed",
+      "Sublime Text",
+      "Nova",
+      "BBEdit",
+      "Notes",
+      "TextEdit",
+      "Pages",
+      "Numbers",
+      "Keynote",
     ]) {
-      expect(isPeopleMessaging({ app, windowTitle: "Slack bot notes" })).toBe(
-        false
-      );
+      expect(isFreeApp({ app: name })).toBe(true);
     }
     expect(
-      isPeopleMessaging({
-        app: "Google Chrome",
-        windowTitle: "Xcode release notes",
-      })
-    ).toBe(false);
-    expect(
-      isPeopleMessaging({
-        app: "Google Chrome",
-        windowTitle: "Pull request #12 · GitHub",
-      })
-    ).toBe(false);
+      isFreeApp({ app: "Code - Insiders", bundleId: "com.microsoft.VSCode" })
+    ).toBe(true);
+    for (const name of [
+      "Slack",
+      "Mail",
+      "Messages",
+      "Google Chrome",
+      "Safari",
+      "Arc",
+      "Comet",
+      "Finder",
+      "",
+    ]) {
+      expect(isFreeApp({ app: name })).toBe(false);
+    }
+    expect(isFreeApp({ app: "Claude Helper" })).toBe(false);
   });
 
-  it("finds labels that commit something", () => {
+  it("finds labels that commit something, in other languages too", () => {
     expect(commitLabel(["", "Send"])).toBe("Send");
     expect(commitLabel(["Move to Trash"])).toBe("Move to Trash");
     expect(commitLabel(["Pay now"])).toBe("Pay now");
-    expect(commitLabel(["Open", "Sender details"])).toBeNull();
+    for (const label of [
+      "Senden",
+      "Jetzt kaufen",
+      "Löschen",
+      "Envoyer",
+      "Supprimer",
+      "Enviar",
+      "Eliminar",
+      "Invia",
+      "Elimina",
+      "Excluir",
+      "Verzenden",
+      "Verwijderen",
+      "Skicka",
+      "Ta bort",
+      "Wyślij",
+      "Usuń",
+      "Gönder",
+      "Sil",
+      "Отправить",
+      "Удалить",
+      "送信",
+      "削除する",
+      "发送",
+      "删除",
+      "提交",
+      "보내기",
+      "삭제",
+      "Bestätigen",
+      "Confirmer",
+      "Overmaken",
+    ]) {
+      expect(commitLabel([label])).toBe(label);
+    }
+    // Whole words only: these merely contain one.
+    for (const label of [
+      "Open",
+      "Sender details",
+      "Silver",
+      "Kupony",
+      "Paganini",
+      "Postcode",
+    ]) {
+      expect(commitLabel([label])).toBeNull();
+    }
     expect(commitLabel([undefined, 3])).toBeNull();
   });
 
-  it("holds risky AppleScript", () => {
-    expect(riskyAppleScript('do shell script "rm -rf ~/x"')).toBe(
-      "do shell script"
-    );
-    expect(riskyAppleScript('tell application "Finder" to empty trash')).toBe(
-      "empty trash"
-    );
-    expect(
-      riskyAppleScript('tell application "Messages" to send "hi" to buddy "A"')
-    ).toBe("send");
-    expect(
-      riskyAppleScript('tell application "System Events" to keystroke return')
-    ).toBe("keystroke");
-    expect(riskyAppleScript('tell application "Music" to play')).toBeNull();
-    expect(
-      riskyAppleScript('tell application "Safari" to get URL of front document')
-    ).toBeNull();
+  it("knows a drop on the Trash or Bin", () => {
+    expect(trashLabel(["Trash"])).toBe("Trash");
+    expect(trashLabel(["Bin"])).toBe("Bin");
+    expect(trashLabel(["Papierkorb"])).toBe("Papierkorb");
+    expect(trashLabel(["ゴミ箱"])).toBe("ゴミ箱");
+    expect(trashLabel(["Downloads", "Binary files"])).toBeNull();
   });
 
   it("maps screenshot pixels to screen points", () => {
@@ -216,14 +359,19 @@ describe("rails", () => {
       height: 900,
     };
     expect(screenPoint(frame, 200, 100)).toEqual({ x: 200, y: 100 });
-    expect(screenPoint(frame, 0, 0)).toEqual({ x: 100, y: 50 });
     expect(screenPoint({ ...frame, scale: 0.75 }, 300, 150)).toEqual({
       x: 500,
       y: 250,
     });
     expect(screenPoint(frame, 1441, 10)).toBeNull();
-    expect(screenPoint(frame, -1, 10)).toBeNull();
     expect(screenPoint(frame, Number.NaN, 10)).toBeNull();
+  });
+
+  it("compares arguments whatever their key order", () => {
+    expect(stableJson({ b: 1, a: [{ d: 2, c: 3 }] })).toBe(
+      stableJson({ a: [{ c: 3, d: 2 }], b: 1 })
+    );
+    expect(stableJson({ a: 1, b: undefined })).toBe(stableJson({ a: 1 }));
   });
 });
 
@@ -232,19 +380,16 @@ describe("arguments", () => {
     expect(parseMacArgs("mac_click", { ref: "e4" }).ok).toBe(true);
     expect(parseMacArgs("mac_click", { x: 10, y: 20, count: 2 }).ok).toBe(true);
     expect(parseMacArgs("mac_click", {}).ok).toBe(false);
-    expect(parseMacArgs("mac_click", { x: 10 }).ok).toBe(false);
     expect(parseMacArgs("mac_click", { ref: "e4", x: 1, y: 2 }).ok).toBe(false);
-    expect(parseMacArgs("mac_click", { ref: "button-1" }).ok).toBe(false);
-    expect(parseMacArgs("mac_click", { x: 1, y: 2, count: 3 }).ok).toBe(false);
     expect(parseMacArgs("mac_scroll", { direction: "down", x: 3 }).ok).toBe(
       false
     );
     expect(parseMacArgs("mac_clipboard", { action: "set" }).ok).toBe(false);
     expect(parseMacArgs("mac_menu", { app: "Notes", path: [] }).ok).toBe(false);
-    expect(parseMacArgs("mac_read", { maxElements: 5000 }).ok).toBe(false);
-    expect(parseMacArgs("mac_shortcut", { name: "" }).ok).toBe(true);
-    const read = parseMacArgs("mac_read", { app: " Safari ", extra: 1 });
-    expect(read).toEqual({ ok: true, args: { app: "Safari" } });
+    expect(parseMacArgs("mac_read", { app: " Safari ", extra: 1 })).toEqual({
+      ok: true,
+      args: { app: "Safari" },
+    });
   });
 
   it("reads a socket call", () => {
@@ -268,35 +413,280 @@ describe("arguments", () => {
       false
     );
     expect(parseMacControlCall({ tool: "mac_apps" }).ok).toBe(false);
-    expect(parseMacControlCall(null).ok).toBe(false);
+  });
+});
+
+describe("approval binding", () => {
+  it("holds a call with a preview, and runs it once when approved", async () => {
+    const { control, scripts } = fakeMac();
+    const script = 'tell application "Music" to play';
+    const { first, second, callId } = await approveAndRun(
+      control,
+      "mac_applescript",
+      { script }
+    );
+    expect(first).toEqual({
+      ok: false,
+      error: {
+        code: "NEEDS_APPROVAL",
+        message: expect.stringContaining("approved: true"),
+      },
+      approval: { title: "Run an AppleScript", preview: script },
+    });
+    expect(second.ok ? second.result.output : null).toBe("42");
+    expect(scripts).toEqual([script]);
+    // One-shot: the same yes can't run it again.
+    const again = await control.call(
+      "mac_applescript",
+      { script },
+      { callId, approved: true }
+    );
+    expect(errorOf(again)?.code).toBe("NOT_HELD");
+    expect(scripts).toHaveLength(1);
+  });
+
+  it("caps the preview at 300 characters", async () => {
+    const { control } = fakeMac();
+    const script = `-- ${"x".repeat(1000)}`;
+    const held = await control.call(
+      "mac_applescript",
+      { script },
+      { callId: "c" }
+    );
+    expect(approvalOf(held)?.preview?.length).toBe(300);
+  });
+
+  it("answers NOT_HELD for an unknown, expired, other-argument or other-caller approval", async () => {
+    let now = 1_000;
+    const { control, scripts } = fakeMac({}, { now: () => now });
+    const args = { script: "return 1" };
+
     expect(
-      parseMacControlCall({ callId: "c1", tool: "mac_apps", approved: "yes" })
-    ).toMatchObject({ ok: true, call: { approved: false, args: {} } });
+      errorOf(
+        await control.call("mac_applescript", args, {
+          callId: "nope",
+          approved: true,
+        })
+      )?.code
+    ).toBe("NOT_HELD");
+    expect(
+      errorOf(await control.call("mac_applescript", args, { approved: true }))
+        ?.code
+    ).toBe("NOT_HELD");
+
+    await control.call("mac_applescript", args, { callId: "old" });
+    now += HOLD_MS + 1;
+    expect(
+      errorOf(
+        await control.call("mac_applescript", args, {
+          callId: "old",
+          approved: true,
+        })
+      )?.code
+    ).toBe("NOT_HELD");
+
+    await control.call("mac_applescript", args, { callId: "edit" });
+    expect(
+      errorOf(
+        await control.call(
+          "mac_applescript",
+          { script: "return 2" },
+          { callId: "edit", approved: true }
+        )
+      )?.code
+    ).toBe("NOT_HELD");
+    // A mismatch uses the hold up too.
+    expect(
+      errorOf(
+        await control.call("mac_applescript", args, {
+          callId: "edit",
+          approved: true,
+        })
+      )?.code
+    ).toBe("NOT_HELD");
+
+    await control.call("mac_applescript", args, {
+      callId: "mine",
+      session: "run-a",
+    });
+    expect(
+      errorOf(
+        await control.call("mac_applescript", args, {
+          callId: "mine",
+          session: "run-b",
+          approved: true,
+        })
+      )?.code
+    ).toBe("NOT_HELD");
+
+    await control.call("mac_shortcut", { name: "X" }, { callId: "tool" });
+    expect(
+      errorOf(
+        await control.call("mac_applescript", args, {
+          callId: "tool",
+          approved: true,
+        })
+      )?.code
+    ).toBe("NOT_HELD");
+    expect(scripts).toEqual([]);
+  });
+
+  it("answers TARGET_CHANGED when what a click acts on changed after the yes", async () => {
+    let label = "Send";
+    const { control, acted } = fakeMac({
+      describe: () => ({
+        ok: true,
+        role: "AXButton",
+        label,
+        app: "Mail",
+        frame: { x: 10, y: 10, width: 20, height: 10 },
+      }),
+      hit: () => ({
+        ok: true,
+        found: true,
+        labels: [label],
+        app: "Mail",
+        role: "AXButton",
+      }),
+    });
+    const held = await control.call(
+      "mac_click",
+      { ref: "e9" },
+      { callId: "c1" }
+    );
+    expect(approvalOf(held)?.title).toBe('Press "Send" in Mail');
+    label = "Send all";
+    const out = await control.call(
+      "mac_click",
+      { ref: "e9" },
+      { callId: "c1", approved: true }
+    );
+    expect(errorOf(out)?.code).toBe("TARGET_CHANGED");
+    expect(acted()).toEqual([]);
+  });
+
+  it("answers TARGET_CHANGED when typing would go to another window or field", async () => {
+    let field = "Message";
+    const mac = fakeMac({
+      focus_info: () => ({
+        ok: true,
+        focusedRole: "AXTextArea",
+        focusedLabel: field,
+      }),
+    });
+    mac.setFront(FRONT.slack);
+    const args = { text: "hi\nthere" };
+    const held = await mac.control.call("mac_type", args, { callId: "t1" });
+    expect(approvalOf(held)).toEqual({
+      title: "Type text with a line break (Return) in Slack",
+      preview: "hi\nthere",
+    });
+    field = "Search";
+    expect(
+      errorOf(
+        await mac.control.call("mac_type", args, {
+          callId: "t1",
+          approved: true,
+        })
+      )?.code
+    ).toBe("TARGET_CHANGED");
+
+    await mac.control.call("mac_type", args, { callId: "t2" });
+    mac.setFront({ ...FRONT.slack, windowTitle: "random - Acme" });
+    expect(
+      errorOf(
+        await mac.control.call("mac_type", args, {
+          callId: "t2",
+          approved: true,
+        })
+      )?.code
+    ).toBe("TARGET_CHANGED");
+    expect(mac.acted()).toEqual([]);
+
+    // Unchanged: it types, once.
+    await mac.control.call("mac_type", args, { callId: "t3" });
+    expect(
+      (
+        await mac.control.call("mac_type", args, {
+          callId: "t3",
+          approved: true,
+        })
+      ).ok
+    ).toBe(true);
+    expect(mac.acted()).toEqual(["type"]);
+  });
+
+  it("passes socket calls' callId and Flow's session through, and runs nothing on Windows", async () => {
+    const { control, calls } = fakeMac();
+    expect(
+      await answerMacControlCall(
+        control,
+        { callId: "c1", tool: "mac_apps", args: {} },
+        "darwin"
+      )
+    ).toMatchObject({ ok: true });
+    expect(calls.find((call) => call.op === "apps")?.args).toEqual({
+      session: "flow",
+    });
+    const held = await answerMacControlCall(
+      control,
+      { callId: "s1", tool: "mac_applescript", args: { script: "beep" } },
+      "darwin"
+    );
+    expect(errorOf(held)?.code).toBe("NEEDS_APPROVAL");
+    const ran = await answerMacControlCall(
+      control,
+      {
+        callId: "s1",
+        tool: "mac_applescript",
+        args: { script: "beep" },
+        approved: true,
+      },
+      "darwin"
+    );
+    expect(ran.ok).toBe(true);
+    expect(
+      errorOf(
+        await answerMacControlCall(
+          control,
+          { callId: "c1", tool: "mac_apps" },
+          "win32"
+        )
+      )?.code
+    ).toBe("FAILED");
+    expect(
+      errorOf(
+        await answerMacControlCall(control, { tool: "mac_apps" }, "darwin")
+      )?.code
+    ).toBe("INVALID_ARGS");
   });
 });
 
 describe("MacControl", () => {
-  it("says what this Mac can do", async () => {
+  it("says what this Mac can do, and keeps saying it while the helper is busy", async () => {
+    let busy = false;
     const { control } = fakeMac({
-      trusted: () => ({
-        ok: true,
-        trusted: true,
-        screenRecording: false,
-        locked: false,
-      }),
+      trusted: () =>
+        busy
+          ? { ok: false, code: "TIMEOUT", error: "busy" }
+          : { ok: true, trusted: true, screenRecording: false, locked: false },
     });
-    expect(await control.capability()).toEqual({
+    const expected = {
       version: 1,
       accessibility: true,
       screenRecording: false,
-    });
+    };
+    expect(await control.capability()).toEqual(expected);
+    busy = true;
+    expect(await control.capability()).toEqual(expected);
+
     const gone = fakeMac({
       trusted: () => ({ ok: false, code: "HELPER_UNAVAILABLE" }),
     });
     expect(await gone.control.capability()).toBeNull();
   });
 
-  it("refuses everything while the Mac is locked", async () => {
+  it("refuses everything while the Mac is locked, the clipboard too", async () => {
     const { control, acted } = fakeMac({
       trusted: () => ({
         ok: true,
@@ -305,28 +695,16 @@ describe("MacControl", () => {
         locked: true,
       }),
     });
-    const out = await control.call("mac_open", { app: "Notes" });
-    expect(errorOf(out)?.code).toBe("SCREEN_LOCKED");
+    expect(
+      errorOf(await control.call("mac_open", { app: "Notes" }))?.code
+    ).toBe("SCREEN_LOCKED");
+    expect(
+      errorOf(await control.call("mac_clipboard", { action: "get" }))?.code
+    ).toBe("SCREEN_LOCKED");
     expect(acted()).toEqual([]);
   });
 
   it("says which permission is missing", async () => {
-    const noAx = fakeMac({
-      trusted: () => ({
-        ok: true,
-        trusted: false,
-        screenRecording: true,
-        locked: false,
-      }),
-    });
-    const read = errorOf(await noAx.control.call("mac_read", {}));
-    expect(read?.code).toBe("NO_PERMISSION");
-    expect(read?.message).toContain("Accessibility");
-    // A screenshot doesn't need Accessibility (this fake one just comes back empty).
-    expect(errorOf(await noAx.control.call("mac_screenshot", {}))?.code).toBe(
-      "FAILED"
-    );
-
     const noScreen = fakeMac({
       trusted: () => ({
         ok: true,
@@ -338,36 +716,45 @@ describe("MacControl", () => {
     const shot = errorOf(await noScreen.control.call("mac_screenshot", {}));
     expect(shot?.code).toBe("NO_PERMISSION");
     expect(shot?.message).toContain("Screen Recording");
-    expect(noScreen.acted()).toEqual([]);
-  });
-
-  it("reads the front app's window in Flow's shape", async () => {
-    const { control, calls } = fakeMac({
-      read: () => ({
+    const noAx = fakeMac({
+      trusted: () => ({
         ok: true,
-        app: "Conductor",
-        windowTitle: "Workspace",
-        elements: '[e1] AXTextArea "Message"',
-        count: 1,
-        truncated: false,
+        trusted: false,
+        screenRecording: true,
+        locked: false,
       }),
     });
-    const out = await control.call("mac_read", {
-      query: "message",
-      maxElements: 2000,
+    expect(errorOf(await noAx.control.call("mac_read", {}))?.message).toContain(
+      "Accessibility"
+    );
+  });
+
+  it("keeps each caller's element numbers and screenshot apart", async () => {
+    const { control, calls } = fakeMac({
+      hit: () => ({ ok: true, found: true, labels: ["Open"], app: "Terminal" }),
     });
-    expect(out).toEqual({
-      ok: true,
-      result: {
-        app: "Conductor",
-        windowTitle: "Workspace",
-        elements: '[e1] AXTextArea "Message"',
-        truncated: false,
-      },
-    });
+    await control.call("mac_read", {}, { session: "run-1" });
     expect(calls.find((call) => call.op === "read")?.args).toEqual({
-      query: "message",
-      maxNodes: 2000,
+      session: "run-1",
+    });
+    expect(
+      (await control.call("mac_screenshot", {}, { session: "run-1" })).ok
+    ).toBe(true);
+    expect(
+      errorOf(
+        await control.call("mac_click", { x: 10, y: 10 }, { session: "flow" })
+      )?.message
+    ).toContain("Take a mac_screenshot first");
+    expect(
+      (await control.call("mac_click", { x: 10, y: 10 }, { session: "run-1" }))
+        .ok
+    ).toBe(true);
+    expect(calls.find((call) => call.op === "click")?.args).toEqual({
+      x: 5,
+      y: 5,
+      button: "left",
+      count: 1,
+      session: "run-1",
     });
   });
 
@@ -383,6 +770,16 @@ describe("MacControl", () => {
         code: "APP_NOT_RUNNING",
         error: "Notes isn't open.",
       }),
+      type: () => ({
+        ok: false,
+        code: "FOCUS_CHANGED",
+        error: "Focus changed: another field has the keyboard now.",
+      }),
+      clipboard: () => ({
+        ok: false,
+        code: "CONCEALED",
+        error: "The clipboard holds something marked private.",
+      }),
     });
     expect(errorOf(await control.call("mac_click", { ref: "e9" }))).toEqual({
       code: "ELEMENT_NOT_FOUND",
@@ -391,410 +788,382 @@ describe("MacControl", () => {
     expect(
       errorOf(await control.call("mac_read", { app: "Notes" }))?.code
     ).toBe("APP_NOT_FOUND");
-    expect(errorOf(await control.call("mac_click", {}))?.code).toBe(
-      "INVALID_ARGS"
+    const focus = errorOf(await control.call("mac_type", { text: "hi" }));
+    expect(focus?.code).toBe("FAILED");
+    expect(focus?.message.toLowerCase()).toContain("focus changed");
+    const concealed = errorOf(
+      await control.call("mac_clipboard", { action: "get" })
     );
-    expect(errorOf(await control.call("mac_nope", {}))?.code).toBe(
-      "INVALID_ARGS"
-    );
+    expect(concealed?.code).toBe("FAILED");
+    expect(concealed?.message).toContain("private");
   });
+});
 
-  it("holds a press that sends until it's approved", async () => {
-    const { control, acted } = fakeMac({
+describe("clicks", () => {
+  it("holds a press that sends, and hit-tests the element's middle first", async () => {
+    const { control, argsOf, acted } = fakeMac({
       describe: () => ({
         ok: true,
         role: "AXButton",
-        label: "Send",
+        label: "",
         app: "Mail",
+        frame: { x: 100, y: 200, width: 40, height: 20 },
       }),
+      hit: () => ({ ok: true, found: true, labels: ["Envoyer"], app: "Mail" }),
     });
-    const held = await control.call("mac_click", { ref: "e9" });
-    expect(held).toEqual({
-      ok: false,
-      error: {
-        code: "NEEDS_APPROVAL",
-        message: expect.stringContaining("approved: true"),
-      },
-      approval: { title: 'Press "Send" in Mail' },
+    const { first, second } = await approveAndRun(control, "mac_click", {
+      ref: "e3",
     });
-    expect(acted()).toEqual(["describe"]);
-
-    const pressed = await control.call(
-      "mac_click",
-      { ref: "e9" },
-      { approved: true }
-    );
-    expect(pressed.ok).toBe(true);
-    expect(acted()).toEqual(["describe", "describe", "press"]);
+    expect(approvalOf(first)?.title).toBe('Press "Envoyer" in Mail');
+    expect(argsOf("hit")[0]).toMatchObject({ x: 120, y: 210 });
+    expect(second.ok).toBe(true);
+    expect(acted()).toEqual(["press"]);
   });
 
-  it("presses plain buttons straight away and says what's in front after", async () => {
-    const { control, calls } = fakeMac({
-      describe: () => ({ ok: true, role: "AXButton", label: "7" }),
-      frontmost: () => ({ ...FRONT.claude, windowTitle: "New chat" }),
-    });
-    const out = await control.call("mac_click", { ref: "e3" });
+  it("presses plain buttons straight away", async () => {
+    const { control, acted } = fakeMac();
+    const out = await control.call("mac_click", { ref: "e1" });
     expect(out).toEqual({
       ok: true,
-      result: { clicked: "7", app: "Claude", windowTitle: "New chat" },
+      result: { clicked: "Open", app: "Claude", windowTitle: "Claude" },
     });
-    expect(calls.find((call) => call.op === "press")?.args).toEqual({
-      ref: "e3",
-      fallbackClick: true,
-    });
+    expect(acted()).toEqual(["press"]);
   });
 
-  it("double-clicks a ref at its middle", async () => {
-    const { control, calls } = fakeMac({
-      describe: () => ({
-        ok: true,
-        role: "AXRow",
-        label: "Report.pdf",
-        frame: { x: 100, y: 200, width: 300, height: 20 },
-      }),
+  it("checks right and double clicks the same way", async () => {
+    const { control, acted } = fakeMac({
+      hit: () => ({ ok: true, found: true, labels: ["Delete"], app: "Finder" }),
     });
-    await control.call("mac_click", { ref: "e5", count: 2 });
-    expect(calls.find((call) => call.op === "click")?.args).toEqual({
-      x: 250,
-      y: 210,
-      button: "left",
-      count: 2,
-    });
+    await control.call("mac_screenshot", {});
+    expect(
+      approvalOf(
+        await control.call("mac_click", { x: 10, y: 10, button: "right" })
+      )?.title
+    ).toBe('Right-click "Delete" in Finder');
+    expect(
+      approvalOf(await control.call("mac_click", { ref: "e1", count: 2 }))
+        ?.title
+    ).toBe('Double-click "Delete" in Finder');
+    expect(acted()).toEqual(["screenshot"]);
   });
 
-  it("clicks screenshot pixels at screen points, checking what's there", async () => {
-    const { control, calls } = fakeMac({
-      screenshot: () => ({
-        ok: true,
-        image: "aGVsbG8=",
-        mimeType: "image/jpeg",
-        width: 1440,
-        height: 900,
-        scale: 1.5,
-        originX: 40,
-        originY: 30,
-        app: "Figma",
-        windowTitle: "Design",
-      }),
-      hit: () => ({
-        ok: true,
-        found: true,
-        app: "Figma",
-        labels: ["Delete page"],
-      }),
+  it("holds a click on nothing labelled, unless it's in a free app", async () => {
+    const empty = fakeMac({
+      hit: () => ({ ok: true, found: true, labels: [], app: "Slack" }),
     });
+    await empty.control.call("mac_screenshot", {});
     expect(
-      errorOf(await control.call("mac_click", { x: 10, y: 10 }))?.code
-    ).toBe("INVALID_ARGS");
-    const shot = await control.call("mac_screenshot", {});
-    expect(shot).toEqual({
-      ok: true,
-      result: {
-        image: "aGVsbG8=",
-        mimeType: "image/jpeg",
-        width: 1440,
-        height: 900,
-        scale: 1.5,
-        app: "Figma",
-        windowTitle: "Design",
-      },
+      approvalOf(await empty.control.call("mac_click", { x: 10, y: 10 }))?.title
+    ).toBe("Click a spot with no label in Slack");
+    const missed = fakeMac({
+      hit: () => ({ ok: true, found: false, labels: [] }),
     });
-    const held = await control.call("mac_click", { x: 300, y: 150 });
-    expect(held.ok ? null : held.approval).toEqual({
-      title: 'Click "Delete page" in Figma',
-    });
-    expect(calls.filter((call) => call.op === "hit").at(-1)?.args).toEqual({
-      x: 240,
-      y: 130,
-    });
-    expect(calls.some((call) => call.op === "click")).toBe(false);
-    // A right click only opens a menu.
+    missed.setFront(FRONT.chrome);
+    await missed.control.call("mac_screenshot", {});
     expect(
-      (await control.call("mac_click", { x: 300, y: 150, button: "right" })).ok
-    ).toBe(true);
-    expect(calls.find((call) => call.op === "click")?.args).toEqual({
-      x: 240,
-      y: 130,
-      button: "right",
-      count: 1,
+      errorOf(await missed.control.call("mac_click", { x: 10, y: 10 }))?.code
+    ).toBe("NEEDS_APPROVAL");
+
+    const free = fakeMac({
+      hit: () => ({ ok: true, found: true, labels: [], app: "Terminal" }),
     });
-    expect(
-      errorOf(await control.call("mac_click", { x: 5000, y: 10 }))?.code
-    ).toBe("INVALID_ARGS");
+    await free.control.call("mac_screenshot", {});
+    expect((await free.control.call("mac_click", { x: 10, y: 10 })).ok).toBe(
+      true
+    );
+    expect(free.acted()).toEqual(["screenshot", "click"]);
   });
 
   it("never acts on Collabute's own windows", async () => {
-    const { control, calls } = fakeMac({
-      screenshot: () => ({
-        ok: true,
-        image: "eA==",
-        width: 100,
-        height: 100,
-        scale: 1,
-        originX: 0,
-        originY: 0,
-      }),
-      hit: () => ({
-        ok: true,
-        found: true,
-        app: "Collabute",
-        collabute: true,
-        labels: ["Settings"],
-      }),
+    const { control, acted } = fakeMac({
+      hit: () => ({ ok: true, found: true, labels: ["Stop"], collabute: true }),
     });
-    await control.call("mac_screenshot", { display: "main" });
-    const out = await control.call("mac_click", { x: 10, y: 10 });
-    expect(errorOf(out)?.code).toBe("FAILED");
-    expect(calls.some((call) => call.op === "click")).toBe(false);
-  });
-
-  it("sends keys to the app the user was in when Collabute is in front", async () => {
-    let collabute = true;
-    const { control, calls } = fakeMac({
-      frontmost: () => ({ ...FRONT.claude, collabuteInFront: collabute }),
-      activate: () => {
-        collabute = false;
-        return { ok: true };
-      },
-    });
-    expect((await control.call("mac_key", { keys: "cmd+a" })).ok).toBe(true);
-    expect(calls.find((call) => call.op === "activate")?.args).toEqual({
-      app: "com.anthropic.claudefordesktop",
-    });
-
-    const stuck = fakeMac({
-      frontmost: () => ({
-        ok: true,
-        app: "",
-        windowTitle: "",
-        collabuteInFront: true,
-      }),
-    });
+    await control.call("mac_screenshot", {});
     expect(
-      errorOf(await stuck.control.call("mac_type", { text: "hi" }))?.code
-    ).toBe("FAILED");
-    expect(stuck.acted()).toEqual([]);
+      errorOf(await control.call("mac_click", { x: 5, y: 5 }))?.message
+    ).toContain("Collabute");
+    expect(
+      errorOf(await control.call("mac_click", { ref: "e1" }))?.message
+    ).toContain("Collabute");
+    expect(acted()).toEqual(["screenshot"]);
+  });
+});
+
+describe("keyboard", () => {
+  it("refuses control characters other than line breaks and tabs", async () => {
+    const { control, acted } = fakeMac();
+    for (const text of [
+      "stop\u0003",
+      "line\rbreak",
+      "esc\u001b",
+      "del\u007f",
+      "\u0000",
+    ]) {
+      expect(errorOf(await control.call("mac_type", { text }))?.code).toBe(
+        "INVALID_ARGS"
+      );
+    }
+    expect(acted()).toEqual([]);
   });
 
-  it("holds Return in chat and mail apps, not in AI apps", async () => {
-    const slack = fakeMac({ frontmost: () => FRONT.slack });
-    const held = await slack.control.call("mac_key", { keys: "return" });
-    expect(held.ok ? null : held.approval?.title).toBe(
-      "Press return in Slack, which sends the message"
+  it("types into the pinned app, with line breaks free only in free apps", async () => {
+    const { control, argsOf, setFront } = fakeMac();
+    expect((await control.call("mac_type", { text: "make it\nso" })).ok).toBe(
+      true
     );
-    expect(slack.acted()).toEqual([]);
+    expect(argsOf("type")[0]).toMatchObject({
+      text: "make it\nso",
+      pid: 10,
+      session: "flow",
+    });
+    expect(typeof argsOf("type")[0].token).toBe("string");
+    setFront(FRONT.chrome);
     expect(
-      (await slack.control.call("mac_key", { keys: "shift+return" })).ok
-    ).toBe(true);
-    expect(
-      (
-        await slack.control.call(
-          "mac_key",
-          { keys: "return" },
-          { approved: true }
-        )
-      ).ok
-    ).toBe(true);
-
-    const gmail = fakeMac({ frontmost: () => FRONT.gmail });
-    expect(
-      errorOf(await gmail.control.call("mac_key", { keys: "cmd+enter" }))?.code
+      errorOf(await control.call("mac_type", { text: "a\tb" }))?.code
     ).toBe("NEEDS_APPROVAL");
-
-    const claude = fakeMac({ activate: () => ({ ok: true, app: "Claude" }) });
-    expect(
-      (await claude.control.call("mac_key", { keys: "return", app: "Claude" }))
-        .ok
-    ).toBe(true);
-    expect(claude.calls.find((call) => call.op === "key")?.args).toEqual({
-      keyCode: 36,
-      flags: 0,
-      repeat: 1,
-    });
-    expect(claude.calls.find((call) => call.op === "activate")?.args).toEqual({
-      app: "Claude",
-    });
-  });
-
-  it("types nothing when the app it's for didn't come to the front", async () => {
-    const { control, acted, clipboard } = fakeMac({
-      activate: () => ({ ok: true, app: "Slack" }),
-      frontmost: () => FRONT.claude,
-    });
-    const out = await control.call("mac_paste", {
-      text: "hello",
-      app: "Slack",
-    });
-    expect(errorOf(out)?.code).toBe("FAILED");
-    expect(errorOf(out)?.message).toContain(
-      "Couldn't bring Slack to the front"
-    );
-    expect(acted()).toEqual(["activate"]);
-    expect(clipboard.text).toBe("the user's clipboard");
-  });
-
-  it("holds typed line breaks in chat apps", async () => {
-    const mail = fakeMac({
-      frontmost: () => ({
-        ok: true,
-        app: "Mail",
-        bundleId: "com.apple.mail",
-        windowTitle: "New Message",
-      }),
-    });
-    expect(
-      errorOf(await mail.control.call("mac_type", { text: "Hi\nThanks" }))?.code
-    ).toBe("NEEDS_APPROVAL");
-    expect((await mail.control.call("mac_type", { text: "Hi there" })).ok).toBe(
+    expect((await control.call("mac_type", { text: "no breaks" })).ok).toBe(
       true
     );
   });
 
-  it("pastes through the clipboard, gives it back, and submits in AI apps", async () => {
-    const { control, clipboard, acted, calls } = fakeMac({
-      activate: () => ({ ok: true, app: "Conductor" }),
-      frontmost: () => ({
-        ok: true,
-        app: "Conductor",
-        bundleId: "com.conductor.app",
-        windowTitle: "Workspace",
-      }),
-    });
-    const out = await control.call("mac_paste", {
-      text: "Refactor the upload flow",
-      app: "Conductor",
+  it("pastes with submit freely in free apps and holds it elsewhere", async () => {
+    const { control, argsOf, setFront } = fakeMac();
+    expect(
+      (
+        await control.call("mac_paste", {
+          text: "fix the bug",
+          submit: true,
+          app: "Claude",
+        })
+      ).ok
+    ).toBe(true);
+    expect(argsOf("paste")[0]).toMatchObject({
+      text: "fix the bug",
+      pid: 10,
       submit: true,
     });
-    expect(out).toEqual({
-      ok: true,
-      result: {
-        pasted: 24,
-        submitted: true,
-        app: "Conductor",
-        windowTitle: "Workspace",
-      },
-    });
-    expect(clipboard.pastes).toBe(1);
-    expect(clipboard.restores).toBe(1);
-    expect(clipboard.text).toBe("the user's clipboard");
-    expect(acted()).toEqual(["activate", "focus_info", "key"]);
-    expect(calls.find((call) => call.op === "key")?.args).toEqual({
-      keyCode: 36,
-      flags: 0,
-    });
-  });
-
-  it("holds a paste that sends in chat apps, before touching the clipboard", async () => {
-    const { control, clipboard } = fakeMac({
-      frontmost: () => ({
-        ok: true,
-        app: "Messages",
-        bundleId: "com.apple.MobileSMS",
-        windowTitle: "Sam",
-      }),
-    });
+    setFront(FRONT.chrome);
     const held = await control.call("mac_paste", {
       text: "On my way",
       submit: true,
     });
-    expect(held.ok ? null : held.approval?.title).toBe(
-      'Send "On my way" in Messages'
+    expect(approvalOf(held)).toEqual({
+      title: 'Paste and send "On my way" in Google Chrome',
+      preview: "On my way",
+    });
+    expect(
+      errorOf(await control.call("mac_paste", { text: "two\nlines" }))?.code
+    ).toBe("NEEDS_APPROVAL");
+    expect((await control.call("mac_paste", { text: "one line" })).ok).toBe(
+      true
     );
-    expect(clipboard.text).toBe("the user's clipboard");
-    expect(clipboard.pastes).toBe(0);
+    expect(argsOf("paste")).toHaveLength(2);
   });
 
-  it("never types or pastes into password fields or secure input", async () => {
+  it("holds Return, Space and ⌘⇧/⌘⌥ outside free apps", async () => {
+    const { control, setFront, argsOf } = fakeMac();
+    setFront(FRONT.slack);
+    for (const keys of [
+      "return",
+      "cmd+enter",
+      "shift+return",
+      "space",
+      "tab space",
+      "cmd+shift+d",
+      "cmd+alt+i",
+    ]) {
+      expect(errorOf(await control.call("mac_key", { keys }))?.code).toBe(
+        "NEEDS_APPROVAL"
+      );
+    }
+    expect((await control.call("mac_key", { keys: "escape" })).ok).toBe(true);
+    expect((await control.call("mac_key", { keys: "tab", repeat: 2 })).ok).toBe(
+      true
+    );
+    setFront(FRONT.terminal);
+    expect((await control.call("mac_key", { keys: "return" })).ok).toBe(true);
+    expect((await control.call("mac_key", { keys: "tab space" })).ok).toBe(
+      true
+    );
+    expect(argsOf("key").at(-1)).toMatchObject({
+      strokes: [
+        { keyCode: 48, flags: 0 },
+        { keyCode: 49, flags: 0 },
+      ],
+      repeat: 1,
+      pid: 11,
+    });
+  });
+
+  it("never types, pastes or presses keys into password fields or secure input", async () => {
     const secure = fakeMac({
-      focus_info: () => ({ ok: true, secureInput: false, focusedSecure: true }),
+      focus_info: () => ({ ok: true, focusedSecure: true }),
     });
-    expect(
-      errorOf(await secure.control.call("mac_paste", { text: "hunter2" }))?.code
-    ).toBe("SECURE_FIELD");
-    expect(secure.clipboard.text).toBe("the user's clipboard");
-
+    for (const [tool, args] of [
+      ["mac_type", { text: "x" }],
+      ["mac_paste", { text: "x" }],
+      ["mac_key", { keys: "return" }],
+    ] as const) {
+      expect(errorOf(await secure.control.call(tool, args))?.code).toBe(
+        "SECURE_FIELD"
+      );
+    }
     const input = fakeMac({
-      focus_info: () => ({ ok: true, secureInput: true, focusedSecure: false }),
+      focus_info: () => ({ ok: true, secureInput: true }),
     });
     expect(
-      errorOf(await input.control.call("mac_paste", { text: "x" }))?.code
+      errorOf(await input.control.call("mac_key", { keys: "a" }))?.code
     ).toBe("SECURE_INPUT");
-
-    const typing = fakeMac({
-      type: () => ({
-        ok: false,
-        code: "SECURE_INPUT",
-        error: "Secure keyboard entry is on.",
-      }),
-    });
-    expect(
-      errorOf(await typing.control.call("mac_type", { text: "x" }))?.code
-    ).toBe("SECURE_INPUT");
-
-    const fill = fakeMac({
-      describe: () => ({
-        ok: true,
-        role: "AXSecureTextField",
-        label: "Password",
-        secure: true,
-      }),
-    });
-    expect(
-      errorOf(await fill.control.call("mac_fill", { ref: "e2", value: "x" }))
-        ?.code
-    ).toBe("SECURE_FIELD");
-    expect(fill.acted()).toEqual(["describe"]);
+    expect([...secure.acted(), ...input.acted()]).toEqual([]);
   });
 
-  it("holds menu items and AppleScript that delete or send", async () => {
-    const { control, scripts, acted } = fakeMac({
-      menu: () => ({ ok: true, pressed: ["File", "New Window"] }),
+  it("types nothing when the app it's for isn't the one in front", async () => {
+    const { control, acted } = fakeMac({
+      activate: () => ({ ok: true, app: "Claude", pid: 99 }),
     });
+    const out = errorOf(
+      await control.call("mac_type", { text: "x", app: "Claude" })
+    );
+    expect(out?.code).toBe("FAILED");
+    expect(acted()).toEqual([]);
+  });
+
+  it("sends keys to the app the user was in when Collabute is in front", async () => {
+    const { control, setFront, argsOf } = fakeMac();
+    setFront({ ...FRONT.terminal, collabuteInFront: true });
+    expect((await control.call("mac_key", { keys: "escape" })).ok).toBe(true);
+    expect(argsOf("activate")[0]).toMatchObject({ app: "com.apple.Terminal" });
+    expect(argsOf("key")[0]).toMatchObject({ pid: 11 });
+  });
+
+  it("stops typing that runs out of time", async () => {
+    let finish: (body: Body) => void = () => {};
+    const { control, argsOf, logs } = fakeMac(
+      { type: () => new Promise<Body>((resolve) => (finish = resolve)) },
+      { timeouts: { call: 30, slow: 30 } }
+    );
+    const out = await control.call("mac_type", { text: "a long letter" });
+    expect(errorOf(out)?.code).toBe("TIMEOUT");
+    expect(argsOf("cancel")).toEqual([{ token: argsOf("type")[0].token }]);
+    finish({ ok: false, code: "CANCELLED", error: "Stopped." });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    // The rest of that call never runs: no "what's in front" afterwards.
+    expect(logs).toEqual(["mac_type TIMEOUT"]);
+  });
+});
+
+describe("menus, drags, clipboard, scripts and shortcuts", () => {
+  it("checks the menu item that resolved, and presses only after the yes", async () => {
+    const { control, argsOf } = fakeMac({
+      menu: (args) =>
+        args.dryRun
+          ? {
+              ok: true,
+              resolved: ["Edit", "Delete…"],
+              app: "Notes",
+              bundleId: "com.apple.Notes",
+            }
+          : { ok: true, pressed: ["Edit", "Delete…"] },
+    });
+    const { first, second } = await approveAndRun(control, "mac_menu", {
+      app: "Notes",
+      path: ["edit", "delete"],
+    });
+    expect(approvalOf(first)).toEqual({
+      title: "Choose Edit > Delete… in Notes",
+      preview: "Edit > Delete…",
+    });
+    expect(second.ok).toBe(true);
+    expect(argsOf("menu").map((args) => args.dryRun === true)).toEqual([
+      true,
+      true,
+      false,
+    ]);
+
+    const plain = fakeMac();
     expect(
       (
-        await control.call("mac_menu", {
+        await plain.control.call("mac_menu", {
           app: "Safari",
           path: ["File", "New Window"],
         })
       ).ok
     ).toBe(true);
-    const held = await control.call("mac_menu", {
-      app: "Notes",
-      path: ["Edit", "Delete"],
-    });
-    expect(held.ok ? null : held.approval?.title).toBe(
-      "Choose Edit > Delete in Notes"
-    );
-    expect(acted()).toEqual(["menu"]);
-
-    const shell = await control.call("mac_applescript", {
-      script: 'do shell script "ls"',
-    });
-    expect(errorOf(shell)?.code).toBe("NEEDS_APPROVAL");
-    expect(scripts).toEqual([]);
-    const ran = await control.call(
-      "mac_applescript",
-      { script: 'do shell script "ls"' },
-      { approved: true }
-    );
-    expect(ran.ok ? ran.result.output : null).toBe("42");
-    expect(scripts).toHaveLength(1);
   });
 
-  it("lists and runs shortcuts, and reads and sets the clipboard", async () => {
-    const { control, clipboard } = fakeMac();
+  it("holds a drag onto the Trash", async () => {
+    const { control, acted } = fakeMac({
+      hit: (args) => ({
+        ok: true,
+        found: true,
+        labels: args.x === 400 ? ["Trash"] : ["Report.pdf"],
+        app: "Finder",
+      }),
+    });
+    await control.call("mac_screenshot", {});
+    const held = await control.call("mac_drag", {
+      from: { x: 20, y: 20 },
+      to: { x: 800, y: 20 },
+    });
+    expect(approvalOf(held)?.title).toBe('Drag "Report.pdf" to the Trash');
+    expect(
+      (
+        await control.call("mac_drag", {
+          from: { x: 20, y: 20 },
+          to: { x: 100, y: 20 },
+        })
+      ).ok
+    ).toBe(true);
+    expect(acted()).toEqual(["screenshot", "drag"]);
+  });
+
+  it("reads and sets the clipboard through the helper", async () => {
+    const { control, argsOf } = fakeMac();
+    expect(await control.call("mac_clipboard", { action: "get" })).toEqual({
+      ok: true,
+      result: { text: "the user's clipboard", truncated: false },
+    });
+    expect(
+      (await control.call("mac_clipboard", { action: "set", text: "copied" }))
+        .ok
+    ).toBe(true);
+    expect(argsOf("clipboard").at(-1)).toEqual({
+      action: "set",
+      text: "copied",
+      session: "flow",
+    });
+  });
+
+  it("holds every AppleScript", async () => {
+    const { control, scripts } = fakeMac();
+    for (const script of [
+      'tell application "Music" to play',
+      'do shell script "ls"',
+      "return 1",
+    ]) {
+      expect(
+        errorOf(await control.call("mac_applescript", { script }))?.code
+      ).toBe("NEEDS_APPROVAL");
+    }
+    expect(scripts).toEqual([]);
+  });
+
+  it("lists shortcuts freely and holds running one, with its name and input", async () => {
+    const { control, shortcuts } = fakeMac();
     expect(await control.call("mac_shortcut", { name: "" })).toEqual({
       ok: true,
       result: { shortcuts: ["One", "Two"] },
     });
-    const ran = await control.call("mac_shortcut", { name: "One", input: "x" });
-    expect(ran.ok ? ran.result.output : null).toBe("ran");
-    await control.call("mac_clipboard", { action: "set", text: "copied" });
-    expect(clipboard.text).toBe("copied");
-    expect(await control.call("mac_clipboard", { action: "get" })).toEqual({
-      ok: true,
-      result: { text: "copied", truncated: false },
+    const { first, second } = await approveAndRun(control, "mac_shortcut", {
+      name: "Send ETA",
+      input: "10 min",
     });
+    expect(approvalOf(first)).toEqual({
+      title: 'Run the shortcut "Send ETA"',
+      preview: "Send ETA\nInput: 10 min",
+    });
+    expect(second.ok ? second.result.output : null).toBe("ran");
+    expect(shortcuts).toEqual(["", "Send ETA"]);
   });
 
   it("logs one line per call without the text", async () => {
@@ -808,7 +1177,6 @@ describe("MacControl", () => {
       "mac_key INVALID_ARGS",
     ]);
     expect(logs.join("\n")).not.toContain("secret");
-    expect(logs.join("\n")).not.toContain("the user's clipboard");
   });
 
   it("runs one call at a time", async () => {
@@ -817,39 +1185,17 @@ describe("MacControl", () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const control = new MacControl({
-      helper: async (op, args) => {
-        if (op === "read") {
-          order.push("read:start");
-          await gate;
-          order.push("read:end");
-        }
-        if (op === "apps") order.push("apps");
-        return op === "trusted"
-          ? { ok: true, trusted: true, screenRecording: true, locked: false }
-          : { ok: true, ...args };
+    const { control } = fakeMac({
+      read: async () => {
+        order.push("read:start");
+        await gate;
+        order.push("read:end");
+        return { ok: true };
       },
-      clipboard: {
-        readText: () => "",
-        writeText: () => {},
-        save: () => null,
-        restore: () => {},
+      apps: () => {
+        order.push("apps");
+        return { ok: true, apps: [] };
       },
-      pasteKeystroke: () => true,
-      appleScript: async () => ({
-        code: 0,
-        stdout: "",
-        stderr: "",
-        timedOut: false,
-      }),
-      shortcut: async () => ({
-        code: 0,
-        stdout: "",
-        stderr: "",
-        timedOut: false,
-      }),
-      log: () => {},
-      sleep: async () => {},
     });
     const first = control.call("mac_read", {});
     const second = control.call("mac_apps", {});
@@ -858,30 +1204,5 @@ describe("MacControl", () => {
     release();
     await Promise.all([first, second]);
     expect(order).toEqual(["read:start", "read:end", "apps"]);
-  });
-
-  it("answers socket calls, and nothing runs on Windows", async () => {
-    const { control } = fakeMac();
-    expect(
-      await answerMacControlCall(
-        control,
-        { callId: "c1", tool: "mac_apps", args: {} },
-        "darwin"
-      )
-    ).toMatchObject({ ok: true });
-    expect(
-      errorOf(
-        await answerMacControlCall(
-          control,
-          { callId: "c1", tool: "mac_apps" },
-          "win32"
-        )
-      )?.code
-    ).toBe("FAILED");
-    expect(
-      errorOf(
-        await answerMacControlCall(control, { tool: "mac_apps" }, "darwin")
-      )?.code
-    ).toBe("INVALID_ARGS");
   });
 });

@@ -55,6 +55,11 @@ export interface AgentJobsHooks {
    * False when no call can take it right now.
    */
   tellLive?: (text: string) => boolean;
+  /**
+   * A Flow Live call is open (busy or not). While it is, finished jobs are
+   * said on the call only: no push or card that would tell them twice.
+   */
+  inLiveCall?: () => boolean;
   /** A quiet card on the notch, no sound. */
   showChip: (input: {
     title: string;
@@ -78,9 +83,13 @@ export interface AgentJobsHooks {
 
 interface WaitingLine {
   job: FinishedJob;
-  until: SpeakLater | "free";
+  /** "live": for the open Flow Live call; plain "free" once the call ends. */
+  until: SpeakLater | "free" | "live";
   queuedAt: number;
 }
+
+/** Jobs whose result was said remembered this many, so none is said twice. */
+const SAID_MEMORY = 500;
 
 /** A lookup by id that takes longer counts as an error; the card retries. */
 export const LOOKUP_TIMEOUT_MS = 10_000;
@@ -119,6 +128,8 @@ const LOST_RUN_DETAILS = new Set([
 export class AgentJobsService {
   private readonly jobs = new Map<string, AgentJob>();
   private waiting: WaitingLine[] = [];
+  /** Jobs whose result was already said, live or out loud. */
+  private readonly said = new Set<string>();
   private waitTimer: NodeJS.Timeout | null = null;
   private burstTimer: NodeJS.Timeout | null = null;
   private disposed = false;
@@ -222,6 +233,7 @@ export class AgentJobsService {
     this.jobs.clear();
     this.lookedUp.clear();
     this.waiting = [];
+    this.said.clear();
     if (this.waitTimer) clearInterval(this.waitTimer);
     if (this.burstTimer) clearTimeout(this.burstTimer);
     this.waitTimer = null;
@@ -304,6 +316,8 @@ export class AgentJobsService {
     }
 
     const finished = this.toFinished(job);
+    if (this.said.has(job.id) || this.waiting.some((line) => line.job.id === job.id))
+      return;
     if (
       (job.detail !== null && LOST_RUN_DETAILS.has(job.detail)) ||
       this.now() - finished.finishedAt > SPEAK_WITHIN_MS
@@ -316,7 +330,16 @@ export class AgentJobsService {
     }
     // The user is still on a Flow Live call: it tells them now, in its voice.
     const line = spokenDigest([finished]);
-    if (line && this.hooks.tellLive?.(line)) return;
+    if (line && this.hooks.tellLive?.(line)) {
+      this.markSaid([finished]);
+      return;
+    }
+    // The call is busy: the line waits for it, with no card or push meanwhile.
+    if (this.hooks.inLiveCall?.()) {
+      this.waiting.push({ job: finished, until: "live", queuedAt: this.now() });
+      this.armWaitTimer();
+      return;
+    }
     if (decision.channel === "push") {
       this.hooks.push({
         title: job.title,
@@ -366,10 +389,20 @@ export class AgentJobsService {
     // A line held while a Flow Live call was busy goes to that call once it's free.
     if (this.waiting.length > 0 && this.hooks.tellLive) {
       const text = spokenDigest(this.waiting.map(({ job }) => job));
-      if (text && this.hooks.tellLive(text)) this.waiting = [];
+      if (text && this.hooks.tellLive(text)) {
+        this.markSaid(this.waiting.map(({ job }) => job));
+        this.waiting = [];
+      }
+    }
+    // The call ended before it could say them: they wait like any other line.
+    if (!this.hooks.inLiveCall?.()) {
+      for (const line of this.waiting) {
+        if (line.until === "live") line.until = "free";
+      }
     }
 
     const ready = this.waiting.filter(({ until }) => {
+      if (until === "live") return false;
       if (until === "free") return true;
       if (until === "meeting_end") return !state.inMeeting;
       if (until === "idle") return quiet;
@@ -388,8 +421,10 @@ export class AgentJobsService {
             : undefined,
           openJobId: single?.id,
         });
-      if (spoken)
+      if (spoken) {
+        this.markSaid(ready.map(({ job }) => job));
         this.waiting = this.waiting.filter((line) => !ready.includes(line));
+      }
     }
 
     if (this.waiting.length === 0 && this.waitTimer) {
@@ -398,6 +433,11 @@ export class AgentJobsService {
     } else if (this.waiting.length > 0) {
       this.armWaitTimer();
     }
+  }
+
+  private markSaid(jobs: FinishedJob[]): void {
+    if (this.said.size > SAID_MEMORY) this.said.clear();
+    for (const job of jobs) this.said.add(job.id);
   }
 
   private toFinished(job: AgentJob): FinishedJob {

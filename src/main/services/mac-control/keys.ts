@@ -162,6 +162,43 @@ export function parseKeys(keys: string): KeyStroke | null {
 }
 
 /**
+ * One stroke ("cmd+shift+t") or a few in a row ("tab space", "tab, space"),
+ * pressed one after another. "cmd + enter" and "cmd enter" stay one combo.
+ */
+export function parseKeySequence(keys: string): KeyStroke[] | null {
+  const text = keys
+    .trim()
+    .toLowerCase()
+    .replace(/\s*\+\s*/g, "+");
+  const parts = text.split(/[\s,]+/).filter(Boolean);
+  if (parts.length > 1 && parts.length <= 10) {
+    const strokes = parts.map(parseKeys);
+    if (strokes.every((stroke) => stroke !== null))
+      return strokes as KeyStroke[];
+  }
+  const single = parseKeys(keys);
+  return single ? [single] : null;
+}
+
+const SPACE = 49;
+
+/**
+ * Strokes that can send or commit somewhere other than a free app: Return
+ * or Enter with any modifiers, Space (presses a focused button, so Tab then
+ * Space too), and any ⌘⇧ or ⌘⌥ combo. The reason, or null.
+ */
+export function riskyStroke(strokes: readonly KeyStroke[]): string | null {
+  for (const stroke of strokes) {
+    if (stroke.keyCode === NAMED.return) return "Return";
+    if (stroke.keyCode === SPACE) return "Space";
+    const cmd = (stroke.flags & KEY_FLAGS.cmd) !== 0;
+    if (cmd && (stroke.flags & (KEY_FLAGS.shift | KEY_FLAGS.alt)) !== 0)
+      return "a ⌘⇧ or ⌘⌥ shortcut";
+  }
+  return null;
+}
+
+/**
  * Return or Enter, alone or with ⌘ / ⌃: what sends a message in chat and
  * mail apps. Shift+Return is a new line, so it isn't one.
  */

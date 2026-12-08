@@ -39,7 +39,8 @@ function job(over: Partial<AgentJob> = {}): AgentJob {
 function setup(
   state: Partial<UserState> = {},
   canSpeak = true,
-  tellLive?: (text: string) => boolean
+  tellLive?: (text: string) => boolean,
+  inLiveCall?: () => boolean
 ) {
   const said: string[] = [];
   const chips: string[] = [];
@@ -64,6 +65,7 @@ function setup(
       return true;
     },
     ...(tellLive ? { tellLive } : {}),
+    ...(inLiveCall ? { inLiveCall } : {}),
     showChip: ({ title }) => chips.push(title),
     chime: () => {
       chimes += 1;
@@ -183,6 +185,51 @@ describe("agent jobs on the desktop", () => {
     jest.advanceTimersByTime(10_000);
     expect(live).toEqual(["All set."]);
     expect(t.said).toEqual([]);
+  });
+
+  it("during a busy live call, sends no card or push and says the line once, live", () => {
+    const live: string[] = [];
+    let busy = true;
+    const t = setup(
+      { idleMs: 10 * 60_000 },
+      true,
+      (text) => {
+        if (busy) return false;
+        live.push(text);
+        return true;
+      },
+      () => true
+    );
+    t.service.update(job());
+    t.service.update(job({ status: "done", spokenSummary: "All set." }));
+    expect(t.pushes).toEqual([]);
+    expect(t.chips).toEqual([]);
+    jest.advanceTimersByTime(10_000);
+    expect(live).toEqual([]);
+    expect(t.said).toEqual([]);
+    busy = false;
+    jest.advanceTimersByTime(2_100);
+    expect(live).toEqual(["All set."]);
+    // The same job finishing again is never said a second time.
+    t.service.update(job({ status: "running" }));
+    t.service.update(job({ status: "done", spokenSummary: "All set." }));
+    jest.advanceTimersByTime(10_000);
+    expect(live).toEqual(["All set."]);
+    expect(t.said).toEqual([]);
+  });
+
+  it("says a line held for a live call out loud once the call ends", () => {
+    let open = true;
+    const t = setup({}, true, () => false, () => open);
+    t.service.update(job());
+    t.service.update(job({ status: "done", spokenSummary: "Report sent." }));
+    jest.advanceTimersByTime(4_100);
+    expect(t.said).toEqual([]);
+    open = false;
+    jest.advanceTimersByTime(2_100);
+    expect(t.said).toEqual(["Report sent."]);
+    jest.advanceTimersByTime(10_000);
+    expect(t.said).toEqual(["Report sent."]);
   });
 
   it("folds completions that land together into one line", () => {

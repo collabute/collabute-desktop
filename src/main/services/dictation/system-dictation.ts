@@ -86,6 +86,8 @@ import {
   type VoiceAgentAuth,
 } from "../voice/voice-agent-client";
 import { captureVoiceContext } from "../voice/context-snapshot";
+import { heardDecision, type HeardLine } from "../voice/heard-decision";
+import { macActionCard } from "../voice/mac-action-card";
 import {
   currentFlowLiveConfig,
   fetchFlowLiveToken,
@@ -320,8 +322,12 @@ export class SystemDictationController {
   private pendingConfirmation: {
     pendingId: string;
     kind: string;
+    title?: string;
+    preview?: string;
     at: number;
   } | null = null;
+  /** What Flow Live last heard the user say: their own answer to a Mac action. */
+  private liveHeard: HeardLine | null = null;
   private agentTurn: AbortController | null = null;
   private agentContext: Promise<VoiceTurnContext> | null = null;
   /** An integration the last request needs, until the user decides. */
@@ -1948,8 +1954,13 @@ export class SystemDictationController {
     }
     let answer = classifyConfirmation(transcript);
     // Something waits on a yes and this isn't a stock "yes" / "no": read it
-    // properly ("yeah, cancel them all, they're old" is a yes).
-    const question = this.openQuestion();
+    // properly ("yeah, cancel them all, they're old" is a yes). A Mac action
+    // is read against what it does.
+    const held = this.pendingConfirmation;
+    const question =
+      held?.kind === "mac_action" && held.title && this.awaitingAnswer()
+        ? held.title
+        : this.openQuestion();
     const auth = this.options.voiceAgent;
     if (!answer && question && auth && transcript.split(/\s+/).length <= 40) {
       this.setAgentState({ kind: "working", status: tMain("Thinking…") });
@@ -2283,6 +2294,7 @@ export class SystemDictationController {
     this.mode = "agent";
     this.session = "open";
     this.live = true;
+    this.liveHeard = null;
     this.sessionStartedAt = Date.now();
     this.logLifecycle({ kind: "start", mode: "agent" });
     this.liveWorking = false;
@@ -2436,6 +2448,10 @@ export class SystemDictationController {
 
   private onLiveEvent(event: FlowLiveEvent): void {
     if (this.disposed || !this.live) return;
+    // The user's own words, kept even while Flow works: only they can approve a Mac action.
+    if (event.type === "listening" && event.transcript.trim()) {
+      this.liveHeard = { text: event.transcript, at: Date.now() };
+    }
     if (event.type === "connected") {
       this.onLiveConnected();
       return;
@@ -2535,6 +2551,11 @@ export class SystemDictationController {
    * False when there's no call, it isn't connected yet, or it's busy with a
    * request; the line then waits like any other.
    */
+  /** A Flow Live call is open, connected or not, busy or not. */
+  isLiveCallOpen(): boolean {
+    return !this.disposed && Boolean(this.live);
+  }
+
   tellLive(text: string): boolean {
     if (this.disposed || !this.live || !this.liveConnected || this.liveWorking)
       return false;
@@ -2711,12 +2732,49 @@ export class SystemDictationController {
     });
   }
 
-  /** The user's yes or no to what Flow asked, passed on by the live model. */
-  private async liveAnswer(approve: boolean): Promise<string> {
+  /**
+   * The user's own yes or no to a Mac action, from what Flow Live heard them
+   * say since it was asked; null when their words don't clearly answer.
+   */
+  private heardAnswer(since: number, question: string) {
+    const auth = this.options.voiceAgent;
+    return heardDecision({
+      heard: () => this.liveHeard,
+      since,
+      question,
+      classify: auth
+        ? (asked, transcript) => classifyVoiceDecision(auth, asked, transcript)
+        : undefined,
+    });
+  }
+
+  /**
+   * The user's yes or no to what Flow asked, passed on by the live model.
+   * For a Mac action the model's `approve` is ignored: it hears screen text
+   * and the preview too, so only the user's own words decide.
+   */
+  private async liveAnswer(modelApprove: boolean): Promise<string> {
     const auth = this.options.voiceAgent;
     const fresh = (at: number | undefined) =>
       at !== undefined && Date.now() - at < AGENT_CONVERSATION_MS;
     const pending = this.pendingConfirmation;
+    let approve = modelApprove;
+    if (auth && pending && fresh(pending.at) && pending.kind === "mac_action") {
+      const answer = await this.heardAnswer(
+        pending.at,
+        pending.title ?? this.decisionQuestion ?? "Go ahead?"
+      );
+      if (this.pendingConfirmation !== pending) {
+        return flowLiveToolOutput({ error: "That's no longer waiting on an answer." });
+      }
+      if (!answer) {
+        return flowLiveToolOutput({
+          result:
+            "Nothing was done: the user hasn't clearly said yes or no themselves. It's still waiting; ask them plainly.",
+        });
+      }
+      approve = answer === "yes";
+    }
     if (auth && pending && fresh(pending.at)) {
       this.pendingConfirmation = null;
       this.card = null;
@@ -2815,6 +2873,18 @@ export class SystemDictationController {
     }
     const job = this.pendingJobDecision;
     if (job && fresh(job.at)) {
+      // A job's question can be an agent's Mac action: the user's words decide, as above.
+      const answer = await this.heardAnswer(job.at, this.decisionQuestion ?? "Go ahead?");
+      if (this.pendingJobDecision !== job) {
+        return flowLiveToolOutput({ error: "That's no longer waiting on an answer." });
+      }
+      if (!answer) {
+        return flowLiveToolOutput({
+          result:
+            "Nothing was done: the user hasn't clearly said yes or no themselves. It's still waiting; ask them plainly.",
+        });
+      }
+      approve = answer === "yes";
       this.pendingJobDecision = null;
       this.card = null;
       this.decisionQuestion = null;
@@ -3735,6 +3805,8 @@ function replyCard(
   if (reply.confirmation) {
     return {
       ...card,
+      // A Mac action shows what it does and, quoted, what it would type or run.
+      ...(macActionCard(reply.confirmation) ?? {}),
       actions: [
         { id: "cancel", label: tMain("Cancel"), style: "secondary" },
         { id: "confirm", label: tMain("Confirm"), style: "primary" },

@@ -144,7 +144,12 @@ enum Outbound {
     /// Self-tests read messages here instead of stdout.
     nonisolated(unsafe) static var sink: (([String: Any]) -> Void)?
 
+    /// The AX queue and the main thread both write: one line at a time.
+    private static let lock = NSLock()
+
     static func send(_ payload: [String: Any]) {
+        lock.lock()
+        defer { lock.unlock() }
         if let sink {
             sink(payload)
             return

@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from "node:crypto";
 import {
   isMacToolName,
   parseMacArgs,
@@ -6,12 +7,12 @@ import {
   type MacToolArgs,
   type MacToolName,
 } from "./catalogue";
-import { isSubmitStroke, KEY_FLAGS, parseKeys } from "./keys";
+import { parseKeySequence, riskyStroke } from "./keys";
 import {
   commitLabel,
-  isPeopleMessaging,
-  riskyAppleScript,
+  isFreeApp,
   screenPoint,
+  trashLabel,
   type FrontWindow,
   type ScreenshotFrame,
 } from "./rails";
@@ -26,7 +27,14 @@ export type MacErrorCode =
   | "INVALID_ARGS"
   | "TIMEOUT"
   | "FAILED"
-  | "NEEDS_APPROVAL";
+  | "NEEDS_APPROVAL"
+  /** `approved` for a call that isn't held (unknown, expired, used, or other arguments). */
+  | "NOT_HELD"
+  /** `approved`, but what the call acts on isn't what the user said yes to. */
+  | "TARGET_CHANGED";
+
+/** What to ask the user; `preview` is the text, script or shortcut, at most 300 characters. */
+export type MacApproval = { title: string; preview?: string };
 
 /** The acknowledgement for one `mac-control:call`, and what agents' mac tools get. */
 export type MacControlResponse =
@@ -34,9 +42,18 @@ export type MacControlResponse =
   | {
       ok: false;
       error: { code: MacErrorCode; message: string };
-      /** Only with NEEDS_APPROVAL: what to ask the user. */
-      approval?: { title: string };
+      /** Only with NEEDS_APPROVAL. */
+      approval?: MacApproval;
     };
+
+export type MacCallOptions = {
+  /** The user said yes to this call, held under `callId`. */
+  approved?: boolean;
+  /** Ties an approved call to the one that was held. */
+  callId?: string;
+  /** Whose element numbers and screenshot: "flow" for Flow's calls, a run id for an agent. */
+  session?: string;
+};
 
 /** A command's outcome; stdout is the AppleScript result or the shortcut's output. */
 export type ExecResult = {
@@ -53,15 +70,6 @@ export type MacControlDeps = {
     args: Record<string, unknown>,
     timeoutMs: number
   ): Promise<Record<string, unknown>>;
-  clipboard: {
-    readText(): string;
-    writeText(text: string): void;
-    /** Everything on the clipboard that can be put back. */
-    save(): unknown;
-    restore(saved: unknown): void;
-  };
-  /** ⌘V into the focused app; false when it couldn't be sent. */
-  pasteKeystroke(): boolean | Promise<boolean>;
   appleScript(script: string, timeoutMs: number): Promise<ExecResult>;
   /** Runs a shortcut, or lists them when `name` is "". */
   shortcut(
@@ -72,19 +80,27 @@ export type MacControlDeps = {
   /** One line per call: tool, app, ok or the error code. Never text or clipboard contents. */
   log(line: string): void;
   sleep?(ms: number): Promise<void>;
+  now?(): number;
+  /** Tests only: shorter call limits. */
+  timeouts?: { call: number; slow: number };
 };
 
 /** Each call gets this long; AppleScript and Shortcuts get longer. */
 export const CALL_TIMEOUT_MS = 25_000;
 export const SLOW_CALL_TIMEOUT_MS = 60_000;
+/** A call waiting on the user's yes is kept this long. */
+export const HOLD_MS = 5 * 60_000;
+const MAX_HELD = 100;
+const MAX_SESSIONS = 20;
+const PREVIEW_CAP = 300;
 const HELPER_TIMEOUT_MS = 20_000;
 const OUTPUT_CAP = 20_000;
 /** After an action, a moment for the app to react before reading what's in front. */
 const SETTLE_MS = 250;
-/** The pasted text stays on the clipboard this long before the user's comes back. */
-const CLIPBOARD_RESTORE_MS = 400;
-const KEY_V = 9;
-const KEY_RETURN = 36;
+/** Control characters mac_type refuses: everything but \t and \n. */
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
+const CONTROL_CHARACTERS = /[\u0000-\u0008\u000B-\u001F\u007F]/;
+const LINE_BREAK_OR_TAB = /[\n\t]/;
 
 /** Tools that don't need Accessibility (screenshots need Screen Recording instead). */
 const WITHOUT_ACCESSIBILITY = new Set<MacToolName>([
@@ -100,13 +116,16 @@ const failure = (code: MacErrorCode, message: string): MacControlResponse => ({
   error: { code, message },
 });
 
-const needsApproval = (title: string): MacControlResponse => ({
+const needsApproval = (
+  title: string,
+  preview?: string
+): MacControlResponse => ({
   ok: false,
   error: {
     code: "NEEDS_APPROVAL",
-    message: `This needs the user's OK first: ${title}. Ask them, and only if they say yes send the same call again with approved: true.`,
+    message: `This needs the user's OK first: ${title}. Ask them, and only if they say yes send the same call again (same callId and arguments) with approved: true.`,
   },
-  approval: { title },
+  approval: { title, ...(preview ? { preview } : {}) },
 });
 
 /** An early end to a call, carried up to the queue. */
@@ -126,6 +145,26 @@ const num = (value: unknown): number | null =>
   typeof value === "number" && Number.isFinite(value) ? value : null;
 const clip = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max - 1)}…` : text;
+const strings = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value.filter(
+        (item): item is string => typeof item === "string" && item.trim() !== ""
+      )
+    : [];
+const sha256 = (text: string) =>
+  createHash("sha256").update(text).digest("hex");
+
+/** JSON with sorted keys, so the same arguments always compare equal. */
+export function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, item]) => item !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item)}`).join(",")}}`;
+  }
+  return JSON.stringify(value ?? null);
+}
 
 const HELPER_CODES: Record<string, MacErrorCode> = {
   ACCESSIBILITY_DENIED: "NO_PERMISSION",
@@ -141,11 +180,12 @@ const HELPER_CODES: Record<string, MacErrorCode> = {
   SECURE_INPUT: "SECURE_INPUT",
   SCREEN_LOCKED: "SCREEN_LOCKED",
   TIMEOUT: "TIMEOUT",
+  CANCELLED: "TIMEOUT",
   BAD_URL: "INVALID_ARGS",
   INVALID_ARGS: "INVALID_ARGS",
 };
 
-/** The helper's own error, in the protocol's codes. */
+/** The helper's own error, in the protocol's codes (FOCUS_CHANGED, CONCEALED: FAILED). */
 export function helperFailure(
   body: Record<string, unknown>
 ): MacControlResponse {
@@ -153,15 +193,59 @@ export function helperFailure(
   return failure(code, str(body.error) || "That didn't work.");
 }
 
+/** A call held for the user's yes. */
+type Held = {
+  tool: MacToolName;
+  argsKey: string;
+  session: string;
+  fingerprint: string;
+  expires: number;
+};
+
+/** One call as it runs. */
+type Call = {
+  tool: string;
+  session: string;
+  callId?: string;
+  /** The held call this approved one matched, until its gate checks the target. */
+  held: Held | null;
+  argsKey: string;
+  /** Lets the helper stop typing when the call times out. */
+  token: string;
+  cancelled: boolean;
+};
+
+type Front = FrontWindow & { pid: number | null; collabuteInFront: boolean };
+type Hit = {
+  found: boolean;
+  app: string;
+  bundleId: string;
+  role: string;
+  labels: string[];
+};
+type Focus = { role: string; label: string };
+
+/** Where an approval was asked: the front app and window. */
+const place = (front: FrontWindow) => ({
+  app: front.bundleId || front.app,
+  windowTitle: front.windowTitle ?? "",
+});
+
 /**
  * Runs Flow's Mac tools: checks arguments, applies the rails (approval,
  * password fields, Collabute's own windows, a locked screen), drives the
  * notch helper, and says what's in front afterwards. One call at a time.
+ *
+ * A call that needs the user's OK is held under its callId for five
+ * minutes with what it acts on. The same call with `approved` runs once,
+ * and only if that target is still the same.
  */
 export class MacControl {
   private chain: Promise<unknown> = Promise.resolve();
-  /** The last screenshot, to map its pixels to screen points. */
-  private shot: ScreenshotFrame | null = null;
+  /** Each caller's last screenshot, to map its pixels to screen points. */
+  private readonly shots = new Map<string, ScreenshotFrame>();
+  private readonly held = new Map<string, Held>();
+  private lastCapability: MacControlCapability | null = null;
 
   constructor(private readonly deps: MacControlDeps) {}
 
@@ -171,15 +255,28 @@ export class MacControl {
       : new Promise((resolve) => setTimeout(resolve, ms));
   }
 
-  /** What presence says about this Mac; null when the helper can't run. */
+  private now(): number {
+    return this.deps.now ? this.deps.now() : Date.now();
+  }
+
+  /**
+   * What presence says about this Mac; null when the helper never answered.
+   * A busy or slow helper gets the last answer, so presence doesn't drop it.
+   */
   async capability(): Promise<MacControlCapability | null> {
-    const body = await this.deps.helper("trusted", {}, 5_000);
-    if (body.ok !== true) return null;
-    return {
-      version: 1,
-      accessibility: body.trusted === true,
-      screenRecording: body.screenRecording === true,
-    };
+    try {
+      const body = await this.deps.helper("trusted", {}, 5_000);
+      if (body.ok === true) {
+        this.lastCapability = {
+          version: 1,
+          accessibility: body.trusted === true,
+          screenRecording: body.screenRecording === true,
+        };
+      }
+    } catch {
+      // The last known state stands.
+    }
+    return this.lastCapability;
   }
 
   /** Names of the apps open now, for reading spoken app names. */
@@ -195,9 +292,9 @@ export class MacControl {
   call(
     tool: string,
     args: unknown,
-    options: { approved?: boolean } = {}
+    options: MacCallOptions = {}
   ): Promise<MacControlResponse> {
-    const run = () => this.timed(tool, args, options.approved === true);
+    const run = () => this.timed(tool, args, options);
     const result = this.chain.then(run, run);
     this.chain = result.catch(() => undefined);
     return result;
@@ -206,30 +303,47 @@ export class MacControl {
   private async timed(
     tool: string,
     args: unknown,
-    approved: boolean
+    options: MacCallOptions
   ): Promise<MacControlResponse> {
+    const call: Call = {
+      tool,
+      session: options.session || "flow",
+      callId: options.callId,
+      held: null,
+      argsKey: "",
+      token: randomUUID(),
+      cancelled: false,
+    };
+    const timeouts = this.deps.timeouts ?? {
+      call: CALL_TIMEOUT_MS,
+      slow: SLOW_CALL_TIMEOUT_MS,
+    };
     const limit =
       tool === "mac_applescript" || tool === "mac_shortcut"
-        ? SLOW_CALL_TIMEOUT_MS
-        : CALL_TIMEOUT_MS;
+        ? timeouts.slow
+        : timeouts.call;
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<MacControlResponse>((resolve) => {
-      timer = setTimeout(
-        () =>
-          resolve(
-            failure("TIMEOUT", `${tool} didn't finish in ${limit / 1000}s.`)
-          ),
-        limit
-      );
+      timer = setTimeout(() => {
+        // Whatever is still running stops: typing at its next chunk, the rest at its next step.
+        call.cancelled = true;
+        void this.deps
+          .helper("cancel", { token: call.token }, 2_000)
+          .catch(() => undefined);
+        resolve(
+          failure("TIMEOUT", `${tool} didn't finish in ${limit / 1000}s.`)
+        );
+      }, limit);
       timer.unref?.();
     });
     let response: MacControlResponse;
     try {
       response = await Promise.race([
-        this.execute(tool, args, approved).catch((error: unknown) =>
-          error instanceof Refusal
-            ? error.response
-            : failure("FAILED", `${tool} failed: ${(error as Error).message}`)
+        this.execute(call, args, options.approved === true).catch(
+          (error: unknown) =>
+            error instanceof Refusal
+              ? error.response
+              : failure("FAILED", `${tool} failed: ${(error as Error).message}`)
         ),
         timeout,
       ]);
@@ -247,20 +361,97 @@ export class MacControl {
     return response;
   }
 
-  /** One helper op; its error ends the call. */
-  private async op(
+  /** One helper op for this call's session; nothing more once the call timed out. */
+  private async raw(
+    call: Call,
     op: string,
     args: Record<string, unknown> = {},
     timeoutMs = HELPER_TIMEOUT_MS
   ): Promise<Record<string, unknown>> {
-    const body = await this.deps.helper(op, args, timeoutMs);
+    if (call.cancelled)
+      refuse("TIMEOUT", `${call.tool} ran out of time and stopped.`);
+    return this.deps.helper(op, { ...args, session: call.session }, timeoutMs);
+  }
+
+  /** One helper op; its error ends the call. */
+  private async op(
+    call: Call,
+    op: string,
+    args: Record<string, unknown> = {},
+    timeoutMs = HELPER_TIMEOUT_MS
+  ): Promise<Record<string, unknown>> {
+    const body = await this.raw(call, op, args, timeoutMs);
     if (body.ok !== true) throw new Refusal(helperFailure(body));
     return body;
   }
 
+  /**
+   * The approval rail. First time: holds the call with its target and asks.
+   * Approved: goes on only if the target is the one the user said yes to.
+   */
+  private gate(
+    call: Call,
+    title: string,
+    target: unknown,
+    preview?: string
+  ): void {
+    const fingerprint = stableJson(target);
+    if (call.held) {
+      const same = call.held.fingerprint === fingerprint;
+      call.held = null;
+      if (!same) {
+        refuse(
+          "TARGET_CHANGED",
+          "What this acts on changed since the user said yes (another window, field or item), so nothing was done. Look again, and ask again if it's still wanted."
+        );
+      }
+      return;
+    }
+    if (call.callId && isMacToolName(call.tool)) {
+      const now = this.now();
+      for (const [id, entry] of this.held) {
+        if (entry.expires <= now) this.held.delete(id);
+      }
+      while (this.held.size >= MAX_HELD) {
+        const oldest = this.held.keys().next().value;
+        if (oldest === undefined) break;
+        this.held.delete(oldest);
+      }
+      this.held.set(call.callId, {
+        tool: call.tool,
+        argsKey: call.argsKey,
+        session: call.session,
+        fingerprint,
+        expires: now + HOLD_MS,
+      });
+    }
+    throw new Refusal(
+      needsApproval(
+        clip(title, 200),
+        preview ? clip(preview, PREVIEW_CAP) : undefined
+      )
+    );
+  }
+
+  /** The held call an approved one answers; used up either way. */
+  private takeHeld(call: Call, tool: MacToolName): Held | null {
+    if (!call.callId) return null;
+    const held = this.held.get(call.callId);
+    this.held.delete(call.callId);
+    if (
+      !held ||
+      held.expires <= this.now() ||
+      held.tool !== tool ||
+      held.argsKey !== call.argsKey ||
+      held.session !== call.session
+    )
+      return null;
+    return held;
+  }
+
   /** The Mac is unlocked and Collabute has the permission the tool needs. */
-  private async checkReady(tool: MacToolName): Promise<void> {
-    const state = await this.deps.helper("trusted", {}, 5_000);
+  private async checkReady(call: Call, tool: MacToolName): Promise<void> {
+    const state = await this.raw(call, "trusted", {}, 5_000);
     if (state.ok !== true) {
       refuse(
         "FAILED",
@@ -276,7 +467,7 @@ export class MacControl {
     if (tool === "mac_screenshot" && state.screenRecording !== true) {
       refuse(
         "NO_PERMISSION",
-        "Screen Recording permission is off for Collabute, so Flow can't take screenshots. The user can turn it on in System Settings → Privacy & Security → Screen & System Audio Recording."
+        "Screen Recording permission is off for Collabute (or macOS is older than 14), so Flow can't take screenshots. The user can turn it on in System Settings → Privacy & Security → Screen & System Audio Recording."
       );
     }
     if (!WITHOUT_ACCESSIBILITY.has(tool) && state.trusted !== true) {
@@ -287,22 +478,24 @@ export class MacControl {
     }
   }
 
-  private async front(): Promise<FrontWindow & { collabuteInFront: boolean }> {
-    const body = await this.op("frontmost", {}, 5_000);
+  private async front(call: Call): Promise<Front> {
+    const body = await this.op(call, "frontmost", {}, 5_000);
     return {
       app: str(body.app),
       bundleId: str(body.bundleId),
       windowTitle: str(body.windowTitle),
+      pid: num(body.pid),
       collabuteInFront: body.collabuteInFront === true,
     };
   }
 
   /** The result of an action, with the window in front after it. */
   private async done(
+    call: Call,
     result: Record<string, unknown> = {}
   ): Promise<MacControlResponse> {
     await this.sleep(SETTLE_MS);
-    const front = await this.deps.helper("frontmost", {}, 3_000);
+    const front = await this.raw(call, "frontmost", {}, 3_000);
     return {
       ok: true,
       result: {
@@ -316,26 +509,33 @@ export class MacControl {
   /**
    * Where keys will go: `app` brought forward, else the app in front. Never
    * Collabute's own window: then the app the user was in comes back first.
+   * Compared by process, so it's the app that was really activated.
    */
-  private async keyboardTarget(app?: string): Promise<FrontWindow> {
-    let wanted = "";
+  private async keyboardTarget(call: Call, app?: string): Promise<Front> {
+    let wantedPid: number | null = null;
+    let wantedName = "";
     if (app) {
-      wanted = str((await this.op("activate", { app })).app);
+      const body = await this.op(call, "activate", { app });
+      wantedPid = num(body.pid);
+      wantedName = str(body.app) || app;
       await this.sleep(150);
     }
-    let front = await this.front();
-    if (front.collabuteInFront && front.app && !wanted) {
-      wanted = front.app;
-      await this.op("activate", { app: front.bundleId || front.app });
+    let front = await this.front(call);
+    if (front.collabuteInFront && front.app && wantedPid === null) {
+      const body = await this.op(call, "activate", {
+        app: front.bundleId || front.app,
+      });
+      wantedPid = num(body.pid) ?? front.pid;
+      wantedName = front.app;
       await this.sleep(150);
-      front = await this.front();
+      front = await this.front(call);
     }
     // Keys only go out once the app they're for really has the keyboard.
     const away = () =>
-      front.collabuteInFront || (wanted !== "" && front.app !== wanted);
+      front.collabuteInFront || (wantedPid !== null && front.pid !== wantedPid);
     for (let tries = 0; away() && tries < 3; tries += 1) {
       await this.sleep(200);
-      front = await this.front();
+      front = await this.front(call);
     }
     if (front.collabuteInFront) {
       refuse(
@@ -343,38 +543,57 @@ export class MacControl {
         "Collabute's own window is in front, and Flow doesn't type into it. Say which app."
       );
     }
-    if (wanted && front.app !== wanted) {
+    if (wantedPid !== null && front.pid !== wantedPid) {
       refuse(
         "FAILED",
-        `Couldn't bring ${wanted} to the front (${front.app || "nothing"} is), so nothing was typed.`
+        `Couldn't bring ${wantedName} to the front (${front.app || "nothing"} is), so nothing was typed.`
       );
     }
-    if (!front.app)
+    if (!front.app || front.pid === null)
       refuse("APP_NOT_FOUND", "No app is in front. Say which app.");
     return front;
   }
 
-  /** A point in the last screenshot's pixels, on the screen. */
-  private toScreen(x: number, y: number): { x: number; y: number } {
-    if (!this.shot) {
+  /** The focused field, refusing password fields and secure keyboard entry. */
+  private async focus(call: Call): Promise<Focus> {
+    const focus = await this.op(call, "focus_info", {}, 5_000);
+    if (focus.secureInput === true) {
+      refuse(
+        "SECURE_INPUT",
+        "Secure keyboard entry is on (a password prompt or Secure Keyboard Entry), so Flow can't type right now."
+      );
+    }
+    if (focus.focusedSecure === true) {
+      refuse(
+        "SECURE_FIELD",
+        "The focused field is a password field. Ask the user to fill it."
+      );
+    }
+    return { role: str(focus.focusedRole), label: str(focus.focusedLabel) };
+  }
+
+  /** A point in this caller's last screenshot's pixels, on the screen. */
+  private toScreen(call: Call, x: number, y: number): { x: number; y: number } {
+    const shot = this.shots.get(call.session);
+    if (!shot) {
       return refuse(
         "INVALID_ARGS",
         "Take a mac_screenshot first: x and y are pixels in it."
       );
     }
-    const point = screenPoint(this.shot, x, y);
+    const point = screenPoint(shot, x, y);
     if (!point) {
       return refuse(
         "INVALID_ARGS",
-        `${x},${y} is outside the last screenshot (${this.shot.width}×${this.shot.height}).`
+        `${x},${y} is outside the last screenshot (${shot.width}×${shot.height}).`
       );
     }
     return point;
   }
 
   /** What's at a screen point; never one of Collabute's windows. */
-  private async hit(point: { x: number; y: number }) {
-    const hit = await this.op("hit", point, 5_000);
+  private async hit(call: Call, point: { x: number; y: number }): Promise<Hit> {
+    const hit = await this.op(call, "hit", point, 5_000);
     if (hit.collabute === true) {
       refuse(
         "FAILED",
@@ -382,60 +601,74 @@ export class MacControl {
       );
     }
     return {
+      found: hit.found === true,
       app: str(hit.app),
-      labels: Array.isArray(hit.labels) ? (hit.labels as unknown[]) : [],
+      bundleId: str(hit.bundleId),
+      role: str(hit.role),
+      labels: strings(hit.labels),
     };
   }
 
   private async execute(
-    tool: string,
+    call: Call,
     raw: unknown,
     approved: boolean
   ): Promise<MacControlResponse> {
+    const { tool } = call;
     if (!isMacToolName(tool))
       return failure("INVALID_ARGS", `Unknown tool ${tool.slice(0, 60)}.`);
     const parsed = parseMacArgs(tool, raw);
     if (!parsed.ok) return failure("INVALID_ARGS", parsed.message);
-    if (tool !== "mac_clipboard") await this.checkReady(tool);
+    call.argsKey = stableJson(parsed.args);
+    if (approved) {
+      call.held = this.takeHeld(call, tool);
+      if (!call.held) {
+        return failure(
+          "NOT_HELD",
+          "There's no held call with this callId and these arguments (it was never asked, already used, or older than 5 minutes). Send it again without approved."
+        );
+      }
+    }
+    await this.checkReady(call, tool);
     const args = parsed.args as never;
     switch (tool) {
       case "mac_apps":
-        return this.apps();
+        return this.apps(call);
       case "mac_read":
-        return this.read(args);
+        return this.read(call, args);
       case "mac_screenshot":
-        return this.screenshot(args);
+        return this.screenshot(call, args);
       case "mac_open":
-        return this.open(args);
+        return this.open(call, args);
       case "mac_focus":
-        return this.focus(args);
+        return this.focusApp(call, args);
       case "mac_click":
-        return this.click(args, approved);
+        return this.click(call, args);
       case "mac_fill":
-        return this.fill(args);
+        return this.fill(call, args);
       case "mac_type":
-        return this.type(args, approved);
+        return this.type(call, args);
       case "mac_paste":
-        return this.paste(args, approved);
+        return this.paste(call, args);
       case "mac_key":
-        return this.key(args, approved);
+        return this.key(call, args);
       case "mac_scroll":
-        return this.scroll(args);
+        return this.scroll(call, args);
       case "mac_drag":
-        return this.drag(args);
+        return this.drag(call, args);
       case "mac_menu":
-        return this.menu(args, approved);
+        return this.menu(call, args);
       case "mac_clipboard":
-        return this.clipboard(args);
+        return this.clipboard(call, args);
       case "mac_applescript":
-        return this.appleScript(args, approved);
+        return this.appleScript(call, args);
       case "mac_shortcut":
-        return this.shortcut(args);
+        return this.shortcut(call, args);
     }
   }
 
-  private async apps(): Promise<MacControlResponse> {
-    const body = await this.op("apps");
+  private async apps(call: Call): Promise<MacControlResponse> {
+    const body = await this.op(call, "apps");
     return {
       ok: true,
       result: { frontmost: str(body.frontmostApp), apps: body.apps ?? [] },
@@ -443,9 +676,11 @@ export class MacControl {
   }
 
   private async read(
+    call: Call,
     args: MacToolArgs<"mac_read">
   ): Promise<MacControlResponse> {
     const body = await this.op(
+      call,
       "read",
       {
         ...(args.app ? { app: args.app } : {}),
@@ -466,9 +701,11 @@ export class MacControl {
   }
 
   private async screenshot(
+    call: Call,
     args: MacToolArgs<"mac_screenshot">
   ): Promise<MacControlResponse> {
     const body = await this.op(
+      call,
       "screenshot",
       {
         ...(args.app ? { app: args.app } : {}),
@@ -491,7 +728,13 @@ export class MacControl {
     ) {
       return failure("FAILED", "The screenshot came back incomplete.");
     }
-    this.shot = frame as ScreenshotFrame;
+    this.shots.delete(call.session);
+    this.shots.set(call.session, frame as ScreenshotFrame);
+    while (this.shots.size > MAX_SESSIONS) {
+      const oldest = this.shots.keys().next().value;
+      if (oldest === undefined) break;
+      this.shots.delete(oldest);
+    }
     return {
       ok: true,
       result: {
@@ -509,199 +752,247 @@ export class MacControl {
   }
 
   private async open(
+    call: Call,
     args: MacToolArgs<"mac_open">
   ): Promise<MacControlResponse> {
-    await this.op("open", {
+    await this.op(call, "open", {
       app: args.app,
       ...(args.url ? { url: args.url } : {}),
       activate: true,
     });
-    return this.done({ opened: args.app });
+    return this.done(call, { opened: args.app });
   }
 
-  private async focus(
+  private async focusApp(
+    call: Call,
     args: MacToolArgs<"mac_focus">
   ): Promise<MacControlResponse> {
-    const body = await this.deps.helper(
+    const body = await this.raw(
+      call,
       "activate",
       { app: args.app, ...(args.window ? { window: args.window } : {}) },
       HELPER_TIMEOUT_MS
     );
     if (body.ok !== true) {
       // Not open yet: open it, which brings it forward too.
-      if (str(body.code) === "APP_NOT_FOUND" && !args.window) {
-        await this.op("open", { app: args.app, activate: true });
+      if (
+        str(body.code) === "APP_NOT_FOUND" &&
+        !args.window &&
+        !/say which/i.test(str(body.error))
+      ) {
+        await this.op(call, "open", { app: args.app, activate: true });
       } else {
         return helperFailure(body);
       }
     }
-    return this.done({ focused: args.app });
+    return this.done(call, { focused: args.app });
   }
 
+  /**
+   * Every click hit-tests the point it lands on first: never Collabute's
+   * window; a label that sends, pays or deletes needs the user's OK; and so
+   * does a spot with no label at all, unless it's in a free app.
+   */
   private async click(
-    args: MacToolArgs<"mac_click">,
-    approved: boolean
+    call: Call,
+    args: MacToolArgs<"mac_click">
   ): Promise<MacControlResponse> {
     const button = args.button ?? "left";
     const count = args.count ?? 1;
-    // A right click opens a menu; it never commits anything by itself.
-    const commits = button === "left";
+    let element: Record<string, unknown> | null = null;
+    let point: { x: number; y: number } | null = null;
     if (args.ref) {
-      const element = await this.op("describe", { ref: args.ref });
+      element = await this.op(call, "describe", { ref: args.ref });
       if (element.collabute === true) {
         refuse(
           "FAILED",
           "That's on Collabute's own window, and Flow doesn't act on it."
         );
       }
-      const label = commits
-        ? commitLabel([element.label, element.value])
-        : null;
-      if (label && !approved) {
-        return needsApproval(
-          `Press "${label}"${str(element.app) ? ` in ${str(element.app)}` : ""}`
-        );
-      }
-      if (button === "left" && count === 1) {
-        await this.op("press", { ref: args.ref, fallbackClick: true });
-      } else {
-        const frame = element.frame as Record<string, unknown> | undefined;
-        const [x, y, width, height] = ["x", "y", "width", "height"].map((key) =>
-          num(frame?.[key])
-        );
-        if (x === null || y === null || !width || !height) {
-          refuse("FAILED", "Couldn't tell where that element is on screen.");
-        }
-        await this.op("click", {
-          x: (x ?? 0) + (width ?? 0) / 2,
-          y: (y ?? 0) + (height ?? 0) / 2,
-          button,
-          count,
-        });
-      }
-      return this.done({ clicked: str(element.label) });
-    }
-
-    const point = this.toScreen(args.x ?? 0, args.y ?? 0);
-    const target = await this.hit(point);
-    const label = commits ? commitLabel(target.labels) : null;
-    if (label && !approved) {
-      return needsApproval(
-        `Click "${label}"${target.app ? ` in ${target.app}` : ""}`
+      const frame = element.frame as Record<string, unknown> | undefined;
+      const [x, y, width, height] = ["x", "y", "width", "height"].map((key) =>
+        num(frame?.[key])
       );
+      if (x !== null && y !== null && width && height) {
+        point = {
+          x: Math.round((x + width / 2) * 100) / 100,
+          y: Math.round((y + height / 2) * 100) / 100,
+        };
+      }
+    } else {
+      point = this.toScreen(call, args.x ?? 0, args.y ?? 0);
     }
-    await this.op("click", { ...point, button, count });
-    return this.done({ clicked: str(target.labels[0]) });
+    const target: Hit = point
+      ? await this.hit(call, point)
+      : { found: false, app: "", bundleId: "", role: "", labels: [] };
+    const labels = [
+      ...strings(element ? [element.label, element.value] : []),
+      ...target.labels,
+    ];
+    const front = await this.front(call);
+    const owner = target.app
+      ? { app: target.app, bundleId: target.bundleId }
+      : element && str(element.app)
+        ? { app: str(element.app), bundleId: str(element.bundleId) }
+        : front;
+    const commit = commitLabel(labels);
+    const unlabelled = !target.found || labels.length === 0;
+    if (commit || (unlabelled && !isFreeApp(owner))) {
+      const verb =
+        button === "right"
+          ? "Right-click"
+          : count === 2
+            ? "Double-click"
+            : args.ref
+              ? "Press"
+              : "Click";
+      const what = commit
+        ? `"${commit}"`
+        : labels[0]
+          ? `"${clip(labels[0], 60)}"`
+          : "a spot with no label";
+      this.gate(call, `${verb} ${what}${owner.app ? ` in ${owner.app}` : ""}`, {
+        place: place(front),
+        target: {
+          kind: "click",
+          role: str(element?.role) || target.role,
+          labels,
+          at: args.ref ? null : point,
+        },
+      });
+    }
+    if (args.ref && button === "left" && count === 1) {
+      await this.op(call, "press", { ref: args.ref, fallbackClick: true });
+    } else {
+      if (!point)
+        refuse("FAILED", "Couldn't tell where that element is on screen.");
+      await this.op(call, "click", { ...point, button, count });
+    }
+    return this.done(call, { clicked: labels[0] ?? "" });
   }
 
   private async fill(
+    call: Call,
     args: MacToolArgs<"mac_fill">
   ): Promise<MacControlResponse> {
-    const element = await this.op("describe", { ref: args.ref });
+    const element = await this.op(call, "describe", { ref: args.ref });
     if (element.secure === true || str(element.role) === "AXSecureTextField") {
       refuse(
         "SECURE_FIELD",
         "That's a password field. Ask the user to fill it."
       );
     }
-    await this.op("set_value", { ref: args.ref, value: args.value });
-    return this.done({ filled: str(element.label) || args.ref });
+    await this.op(call, "set_value", { ref: args.ref, value: args.value });
+    return this.done(call, { filled: str(element.label) || args.ref });
   }
 
   private async type(
-    args: MacToolArgs<"mac_type">,
-    approved: boolean
+    call: Call,
+    args: MacToolArgs<"mac_type">
   ): Promise<MacControlResponse> {
-    const front = await this.keyboardTarget(args.app);
-    // A line break is Return, which sends in a chat or mail app.
-    if (/[\r\n]/.test(args.text) && !approved && isPeopleMessaging(front)) {
-      return needsApproval(
-        `Type a message with a line break in ${front.app}, which sends it`
+    if (CONTROL_CHARACTERS.test(args.text)) {
+      return failure(
+        "INVALID_ARGS",
+        "mac_type types text only: line breaks (\\n) and tabs (\\t) are the only control characters it takes. Use mac_key for keys like Return, Escape or ⌃C."
       );
     }
-    await this.op("type", { text: args.text });
-    return this.done({ typed: args.text.length });
+    const front = await this.keyboardTarget(call, args.app);
+    const focus = await this.focus(call);
+    // Outside free apps a typed line break is Return, which can send.
+    if (LINE_BREAK_OR_TAB.test(args.text) && !isFreeApp(front)) {
+      this.gate(
+        call,
+        `Type text with ${args.text.includes("\n") ? "a line break (Return)" : "a tab"} in ${front.app}`,
+        { place: place(front), target: { kind: "focus", ...focus } },
+        args.text
+      );
+    }
+    await this.op(
+      call,
+      "type",
+      { text: args.text, pid: front.pid, token: call.token },
+      CALL_TIMEOUT_MS
+    );
+    return this.done(call, { typed: args.text.length });
   }
 
   private async paste(
-    args: MacToolArgs<"mac_paste">,
-    approved: boolean
+    call: Call,
+    args: MacToolArgs<"mac_paste">
   ): Promise<MacControlResponse> {
-    const front = await this.keyboardTarget(args.app);
-    if (args.submit && !approved && isPeopleMessaging(front)) {
-      return needsApproval(
-        `Send "${clip(args.text.replace(/\s+/g, " ").trim(), 60)}" in ${front.app}`
+    const front = await this.keyboardTarget(call, args.app);
+    const focus = await this.focus(call);
+    if (
+      (args.submit || LINE_BREAK_OR_TAB.test(args.text)) &&
+      !isFreeApp(front)
+    ) {
+      this.gate(
+        call,
+        args.submit
+          ? `Paste and send "${clip(args.text.replace(/\s+/g, " ").trim(), 60)}" in ${front.app}`
+          : `Paste text with line breaks in ${front.app}`,
+        {
+          place: place(front),
+          target: { kind: "focus", ...focus, submit: args.submit === true },
+        },
+        args.text
       );
     }
-    const focus = await this.op("focus_info", {}, 5_000);
-    if (focus.secureInput === true) {
-      refuse(
-        "SECURE_INPUT",
-        "Secure keyboard entry is on (a password prompt or Secure Keyboard Entry), so Flow can't paste right now."
-      );
-    }
-    if (focus.focusedSecure === true) {
-      refuse(
-        "SECURE_FIELD",
-        "The focused field is a password field. Ask the user to fill it."
-      );
-    }
-    const { clipboard } = this.deps;
-    const saved = clipboard.save();
-    clipboard.writeText(args.text);
-    try {
-      await this.sleep(40);
-      let sent = false;
-      try {
-        sent = await this.deps.pasteKeystroke();
-      } catch {
-        sent = false;
-      }
-      if (!sent) await this.op("key", { keyCode: KEY_V, flags: KEY_FLAGS.cmd });
-      await this.sleep(CLIPBOARD_RESTORE_MS);
-    } finally {
-      // The user's clipboard comes back, unless something else changed it meanwhile.
-      if (clipboard.readText() === args.text) {
-        try {
-          clipboard.restore(saved);
-        } catch {
-          // Nothing to put back.
-        }
-      }
-    }
-    if (args.submit) await this.op("key", { keyCode: KEY_RETURN, flags: 0 });
-    return this.done({
+    await this.op(
+      call,
+      "paste",
+      {
+        text: args.text,
+        pid: front.pid,
+        submit: args.submit === true,
+        token: call.token,
+      },
+      CALL_TIMEOUT_MS
+    );
+    return this.done(call, {
       pasted: args.text.length,
       submitted: args.submit === true,
     });
   }
 
   private async key(
-    args: MacToolArgs<"mac_key">,
-    approved: boolean
+    call: Call,
+    args: MacToolArgs<"mac_key">
   ): Promise<MacControlResponse> {
-    const stroke = parseKeys(args.keys);
-    if (!stroke) {
+    const strokes = parseKeySequence(args.keys);
+    if (!strokes) {
       return failure(
         "INVALID_ARGS",
-        `Can't read the keys "${args.keys}". Use names like return, escape, tab, down, cmd+shift+t.`
+        `Can't read the keys "${args.keys}". Use names like return, escape, tab, down, cmd+shift+t, or "tab space" for two in a row.`
       );
     }
-    const front = await this.keyboardTarget(args.app);
-    if (isSubmitStroke(stroke) && !approved && isPeopleMessaging(front)) {
-      return needsApproval(
-        `Press ${args.keys} in ${front.app}, which sends the message`
+    const front = await this.keyboardTarget(call, args.app);
+    const focus = await this.focus(call);
+    const risky = riskyStroke(strokes);
+    if (risky && !isFreeApp(front)) {
+      this.gate(
+        call,
+        `Press ${args.keys} in ${front.app} (${risky} can send or confirm)`,
+        { place: place(front), target: { kind: "focus", ...focus } },
+        args.keys
       );
     }
-    await this.op("key", {
-      keyCode: stroke.keyCode,
-      flags: stroke.flags,
-      repeat: args.repeat ?? 1,
-    });
-    return this.done({ pressed: args.keys });
+    await this.op(
+      call,
+      "key",
+      {
+        strokes: strokes.map(({ keyCode, flags }) => ({ keyCode, flags })),
+        repeat: args.repeat ?? 1,
+        pid: front.pid,
+        token: call.token,
+      },
+      CALL_TIMEOUT_MS
+    );
+    return this.done(call, { pressed: args.keys });
   }
 
   private async scroll(
+    call: Call,
     args: MacToolArgs<"mac_scroll">
   ): Promise<MacControlResponse> {
     const amount = args.amount ?? 5;
@@ -719,52 +1010,96 @@ export class MacControl {
           : 0;
     let point: { x: number; y: number } | null = null;
     if (args.x !== undefined && args.y !== undefined) {
-      point = this.toScreen(args.x, args.y);
-      await this.hit(point);
+      point = this.toScreen(call, args.x, args.y);
+      await this.hit(call, point);
     }
-    await this.op("scroll", {
+    await this.op(call, "scroll", {
       dx,
       dy,
       ...(point ?? {}),
       ...(args.app ? { app: args.app } : {}),
     });
-    return this.done({ scrolled: args.direction });
+    return this.done(call, { scrolled: args.direction });
   }
 
+  /** A drop on the Trash or Bin deletes, so it needs the user's OK. */
   private async drag(
+    call: Call,
     args: MacToolArgs<"mac_drag">
   ): Promise<MacControlResponse> {
-    const from = this.toScreen(args.from.x, args.from.y);
-    const to = this.toScreen(args.to.x, args.to.y);
-    await this.hit(from);
-    await this.hit(to);
-    await this.op("drag", {
+    const from = this.toScreen(call, args.from.x, args.from.y);
+    const to = this.toScreen(call, args.to.x, args.to.y);
+    const source = await this.hit(call, from);
+    const drop = await this.hit(call, to);
+    const trash = trashLabel(drop.labels);
+    if (trash) {
+      const front = await this.front(call);
+      this.gate(
+        call,
+        `Drag ${source.labels[0] ? `"${clip(source.labels[0], 60)}"` : "it"} to the ${trash}`,
+        {
+          place: place(front),
+          target: { kind: "drag", from: source.labels, to: drop.labels },
+        }
+      );
+    }
+    await this.op(call, "drag", {
       fromX: from.x,
       fromY: from.y,
       toX: to.x,
       toY: to.y,
     });
-    return this.done({ dragged: true });
+    return this.done(call, { dragged: true });
   }
 
+  /** Menus match titles exactly; the item that resolved is what's checked. */
   private async menu(
-    args: MacToolArgs<"mac_menu">,
-    approved: boolean
+    call: Call,
+    args: MacToolArgs<"mac_menu">
   ): Promise<MacControlResponse> {
-    const label = commitLabel([args.path.at(-1)]);
-    if (label && !approved) {
-      return needsApproval(`Choose ${args.path.join(" > ")} in ${args.app}`);
+    const found = await this.op(call, "menu", {
+      app: args.app,
+      path: args.path,
+      dryRun: true,
+    });
+    const resolved = strings(found.resolved);
+    const label = commitLabel([resolved.at(-1)]);
+    if (label) {
+      const front = await this.front(call);
+      this.gate(
+        call,
+        `Choose ${resolved.join(" > ")} in ${str(found.app) || args.app}`,
+        {
+          place: place(front),
+          target: {
+            kind: "menu",
+            app: str(found.bundleId) || str(found.app),
+            resolved,
+          },
+        },
+        resolved.join(" > ")
+      );
     }
-    const body = await this.op("menu", { app: args.app, path: args.path });
-    return this.done({ pressed: body.pressed ?? args.path });
+    const body = await this.op(call, "menu", {
+      app: args.app,
+      path: args.path,
+    });
+    return this.done(call, { pressed: body.pressed ?? resolved });
   }
 
-  private clipboard(args: MacToolArgs<"mac_clipboard">): MacControlResponse {
+  private async clipboard(
+    call: Call,
+    args: MacToolArgs<"mac_clipboard">
+  ): Promise<MacControlResponse> {
     if (args.action === "set") {
-      this.deps.clipboard.writeText(args.text ?? "");
+      await this.op(call, "clipboard", {
+        action: "set",
+        text: args.text ?? "",
+      });
       return { ok: true, result: { set: true } };
     }
-    const text = this.deps.clipboard.readText();
+    const body = await this.op(call, "clipboard", { action: "get" });
+    const text = str(body.text);
     return {
       ok: true,
       result: {
@@ -774,14 +1109,18 @@ export class MacControl {
     };
   }
 
+  /** Every script waits for the user's OK, with the script shown. */
   private async appleScript(
-    args: MacToolArgs<"mac_applescript">,
-    approved: boolean
+    call: Call,
+    args: MacToolArgs<"mac_applescript">
   ): Promise<MacControlResponse> {
-    const risky = riskyAppleScript(args.script);
-    if (risky && !approved) {
-      return needsApproval(`Run an AppleScript that uses "${risky}"`);
-    }
+    this.gate(
+      call,
+      "Run an AppleScript",
+      { target: { kind: "script", hash: sha256(args.script) } },
+      args.script
+    );
+    if (call.cancelled) refuse("TIMEOUT", "mac_applescript ran out of time.");
     const run = await this.deps.appleScript(
       args.script,
       SLOW_CALL_TIMEOUT_MS - 5_000
@@ -801,12 +1140,14 @@ export class MacControl {
         `The AppleScript failed: ${clip(run.stderr.trim(), 2_000)}`
       );
     }
-    return this.done({
+    return this.done(call, {
       output: clip(run.stdout.replace(/\n$/, ""), OUTPUT_CAP),
     });
   }
 
+  /** Listing is free; running one waits for the user's OK, with its name and input shown. */
   private async shortcut(
+    call: Call,
     args: MacToolArgs<"mac_shortcut">
   ): Promise<MacControlResponse> {
     if (!args.name) {
@@ -829,6 +1170,21 @@ export class MacControl {
         .filter(Boolean);
       return { ok: true, result: { shortcuts: names.slice(0, 500) } };
     }
+    this.gate(
+      call,
+      `Run the shortcut "${clip(args.name, 80)}"`,
+      {
+        target: {
+          kind: "shortcut",
+          name: args.name,
+          input: sha256(args.input ?? ""),
+        },
+      },
+      args.input === undefined
+        ? args.name
+        : `${args.name}\nInput: ${args.input}`
+    );
+    if (call.cancelled) refuse("TIMEOUT", "mac_shortcut ran out of time.");
     const run = await this.deps.shortcut(
       args.name,
       args.input,
@@ -848,7 +1204,7 @@ export class MacControl {
         `The shortcut "${args.name}" failed: ${clip(message, 2_000)}`
       );
     }
-    return this.done({
+    return this.done(call, {
       output: clip(run.stdout.replace(/\n$/, ""), OUTPUT_CAP),
     });
   }
@@ -873,5 +1229,9 @@ export async function answerMacControlCall(
     );
   }
   const { call } = parsed;
-  return control.call(call.tool, call.args, { approved: call.approved });
+  return control.call(call.tool, call.args, {
+    approved: call.approved,
+    callId: call.callId,
+    session: "flow",
+  });
 }

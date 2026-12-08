@@ -1,5 +1,8 @@
 import type { MacToolName } from "../mac-control/catalogue";
-import type { MacControlResponse } from "../mac-control/executor";
+import type {
+  MacCallOptions,
+  MacControlResponse,
+} from "../mac-control/executor";
 
 /**
  * Agent CLIs on the user's Mac that Flow can hand work to (Codex, Claude,
@@ -151,7 +154,7 @@ export type FlowMacApps = {
   call(
     tool: MacToolName,
     args: Record<string, unknown>,
-    options?: { approved?: boolean }
+    options?: MacCallOptions
   ): Promise<MacControlResponse>;
 };
 

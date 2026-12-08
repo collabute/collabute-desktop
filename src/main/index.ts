@@ -684,6 +684,7 @@ class CollabuteApp {
       }),
       announce: (input) => this.systemDictation.announceJob(input),
       tellLive: (text) => this.systemDictation.tellLive(text),
+      inLiveCall: () => this.systemDictation.isLiveCallOpen(),
       showChip: (input) => this.systemDictation.showJobChip(input),
       chime: () => playSoftChime(),
       push: ({ title, body, conversationId }) =>

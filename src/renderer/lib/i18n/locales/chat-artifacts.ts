@@ -289,6 +289,13 @@ export default defineTranslations({
   "Hide details": { fa: "پنهان کردن جزئیات", ar: "إخفاء التفاصيل" },
   "Edit details": { fa: "ویرایش جزئیات", ar: "تعديل التفاصيل" },
   Approve: { fa: "تأیید", ar: "موافقة" },
+  // Mac actions held for the user's OK
+  "On your Mac": { fa: "روی مک شما", ar: "على جهاز Mac" },
+  "Done on your Mac.": { fa: "روی مک شما انجام شد.", ar: "تم على جهاز Mac." },
+  "Nothing was done on your Mac.": {
+    fa: "روی مک شما کاری انجام نشد.",
+    ar: "لم يتم أي شيء على جهاز Mac.",
+  },
   "Your review": { fa: "بازبینی شما", ar: "مراجعتك" },
 
   // Suggested tasks

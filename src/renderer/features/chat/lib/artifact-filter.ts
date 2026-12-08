@@ -11,6 +11,7 @@ import {
   getArtifactRole,
   isAlwaysVisibleTool,
   isEvidenceArtifactType,
+  MAC_TOOL_PATTERN,
 } from "@renderer/features/chat/lib/artifact-registry";
 import {
   askedForCalendarInResume,
@@ -56,12 +57,26 @@ function isMismatchedMeetingSummary(
   );
 }
 
+/** A Mac tool's result held for the user's OK, with what to confirm. */
+export function isHeldMacAction(result: ToolResultInfo["result"]): boolean {
+  if (!result || typeof result !== "object") return false;
+  const record = result as { type?: unknown; pendingId?: unknown; requiresConfirmation?: unknown };
+  return (
+    record.type === "mac_action" &&
+    typeof record.pendingId === "string" &&
+    record.pendingId !== "" &&
+    record.requiresConfirmation !== false
+  );
+}
+
 export function shouldHideArtifact(
   toolName: string,
   result: ToolResultInfo["result"]
 ): boolean {
   if (isMismatchedMeetingSummary(result)) return true;
   if (shouldHideMacAgentJobResult(toolName, result)) return true;
+  // A Mac tool's result is a card only when it waits on the user's OK.
+  if (MAC_TOOL_PATTERN.test(toolName)) return !isHeldMacAction(result);
 
   if (isConnectOrAccessResult(result)) {
     if (isSkippedConnectResult(result) || skippedProviderInContext(result)) {

@@ -302,6 +302,8 @@ describe("Flow Mac app tools", () => {
       tool: string;
       args: Record<string, unknown>;
       approved: boolean;
+      callId?: string;
+      session?: string;
     }> = [];
     const approvals: ApprovalRequest[] = [];
     const ctx: FlowToolsContext = {
@@ -310,7 +312,13 @@ describe("Flow Mac app tools", () => {
         askUser: async () => "",
         mac: {
           call: async (tool, args, options) => {
-            calls.push({ tool, args, approved: options?.approved === true });
+            calls.push({
+              tool,
+              args,
+              approved: options?.approved === true,
+              callId: options?.callId,
+              session: options?.session,
+            });
             const answer = answers[tool];
             const next = Array.isArray(answer) ? answer.shift() : answer;
             return next ?? { ok: true, result: {} };
@@ -334,7 +342,7 @@ describe("Flow Mac app tools", () => {
   const held: MacControlResponse = {
     ok: false,
     error: { code: "NEEDS_APPROVAL", message: "Ask first." },
-    approval: { title: 'Press "Send" in Mail' },
+    approval: { title: 'Press "Send" in Mail', preview: "Lunch at 1?" },
   };
 
   it("only exist in computer mode, and are Flow's own mac tools", () => {
@@ -359,9 +367,23 @@ describe("Flow Mac app tools", () => {
     await run("mac_read", { app: "Calculator", maxElements: 200 });
     const out = await run("mac_click", { ref: "e12" });
     expect(calls).toEqual([
-      { tool: "mac_read", args: { app: "Calculator", maxElements: 200 }, approved: false },
-      { tool: "mac_click", args: { ref: "e12" }, approved: false },
+      {
+        tool: "mac_read",
+        args: { app: "Calculator", maxElements: 200 },
+        approved: false,
+        callId: expect.stringMatching(/^mac-/),
+        session: "run-1",
+      },
+      {
+        tool: "mac_click",
+        args: { ref: "e12" },
+        approved: false,
+        callId: expect.stringMatching(/^mac-/),
+        session: "run-1",
+      },
     ]);
+    // Each call is its own: a yes for one can never run another.
+    expect(calls[0].callId).not.toBe(calls[1].callId);
     expect(approvals).toHaveLength(0);
     expect(JSON.parse((out.content[0] as { text: string }).text)).toEqual({
       ok: true,
@@ -391,12 +413,17 @@ describe("Flow Mac app tools", () => {
     const out = await yes.run("mac_click", { ref: "e9" });
     expect(yes.approvals).toEqual([
       expect.objectContaining({
+        id: yes.calls[0].callId,
         kind: "send",
         title: 'Press "Send" in Mail',
+        detail: "Lunch at 1?",
         canAllowForRun: false,
       }),
     ]);
     expect(yes.calls.map((c) => c.approved)).toEqual([false, true]);
+    // The yes goes back under the held call's id, for the same run.
+    expect(yes.calls[1].callId).toBe(yes.calls[0].callId);
+    expect(yes.calls[1].session).toBe("run-1");
     expect((out.content[0] as { text: string }).text).toContain("The user approved");
 
     const no = macContext({ mac_click: [held] }, "deny");
@@ -408,16 +435,23 @@ describe("Flow Mac app tools", () => {
     });
   });
 
-  it("goes through the real rails end to end", async () => {
+  function realRails(decision: "allow" | "deny", onApprove: () => void = () => {}) {
+    const state = { label: "Delete Note", pressed: 0 };
     const control = new MacControl({
-      helper: async (op) =>
-        op === "trusted"
-          ? { ok: true, trusted: true, screenRecording: true, locked: false }
-          : op === "describe"
-            ? { ok: true, role: "AXButton", label: "Delete Note", app: "Notes" }
-            : { ok: true, app: "Notes", windowTitle: "Notes" },
-      clipboard: { readText: () => "", writeText: () => {}, save: () => null, restore: () => {} },
-      pasteKeystroke: () => true,
+      helper: async (op) => {
+        if (op === "trusted") return { ok: true, trusted: true, screenRecording: true, locked: false };
+        if (op === "describe")
+          return {
+            ok: true,
+            role: "AXButton",
+            label: state.label,
+            app: "Notes",
+            frame: { x: 0, y: 0, width: 10, height: 10 },
+          };
+        if (op === "hit") return { ok: true, found: true, labels: [state.label], app: "Notes" };
+        if (op === "press") state.pressed += 1;
+        return { ok: true, app: "Notes", windowTitle: "Notes" };
+      },
       appleScript: async () => ({ code: 0, stdout: "", stderr: "", timedOut: false }),
       shortcut: async () => ({ code: 0, stdout: "", stderr: "", timedOut: false }),
       log: () => {},
@@ -432,16 +466,39 @@ describe("Flow Mac app tools", () => {
       },
       approve: async (request) => {
         approvals.push(request);
-        return "deny";
+        onApprove();
+        return decision;
       },
       runId: "run-1",
     };
     const tool = flowTools(ctx.host).find((t) => t.name === "mac_click")!;
-    const out = await flowToolHandler(tool, ctx)({ ref: "e4" });
-    expect(approvals.map((a) => a.title)).toEqual(['Press "Delete Note" in Notes']);
-    expect(JSON.parse((out.content[0] as { text: string }).text)).toMatchObject({
-      declinedByUser: true,
+    const click = async () => {
+      const out = await flowToolHandler(tool, ctx)({ ref: "e4" });
+      return JSON.parse((out.content[0] as { text: string }).text);
+    };
+    return { state, approvals, click };
+  }
+
+  it("goes through the real rails end to end", async () => {
+    const no = realRails("deny");
+    expect(await no.click()).toMatchObject({ declinedByUser: true });
+    expect(no.approvals.map((a) => a.title)).toEqual(['Press "Delete Note" in Notes']);
+    expect(no.state.pressed).toBe(0);
+
+    const yes = realRails("allow");
+    expect(await yes.click()).toMatchObject({ ok: true, clicked: "Delete Note" });
+    expect(yes.state.pressed).toBe(1);
+  });
+
+  it("re-checks the target after the user's yes", async () => {
+    const changed = realRails("allow", () => {
+      changed.state.label = "Delete All Notes";
     });
+    expect(await changed.click()).toMatchObject({
+      ok: false,
+      error: { code: "TARGET_CHANGED" },
+    });
+    expect(changed.state.pressed).toBe(0);
   });
 
   it("passes errors on as tool errors and checks arguments", async () => {

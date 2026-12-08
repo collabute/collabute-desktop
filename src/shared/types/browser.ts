@@ -45,6 +45,8 @@ export interface BrowserClientCapability {
 
 export interface ClientCapabilities {
   browser?: BrowserClientCapability;
+  /** Flow can use this Mac's apps (macOS only). */
+  mac?: { version: 1 };
 }
 
 export interface BrowserTabState {
