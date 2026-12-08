@@ -2,23 +2,50 @@
  * When each line the user says in Flow Live started. An approval counts
  * only lines that start after Flow finished asking (or after the user cut
  * in), so the line that cut in never answers the question.
+ *
+ * Speech starts and transcripts pair by the server's item id, so a cough
+ * (speech with an empty transcript) never lends its start to the next
+ * line. A cut-in has no id yet: it goes to the next speech that starts.
  */
 export class LineStarts {
-  private started: number | null = null;
+  private readonly byItem = new Map<string, number>();
+  private unpaired: number | null = null;
 
-  /** Speech began (the server heard it, or the user cut in): the line in progress started now, unless it already had. */
-  began(now: number): void {
-    if (this.started === null) this.started = now;
+  /** Speech began: the server heard it (with its item id), or the user cut in (none). */
+  began(now: number, itemId = ""): void {
+    if (!itemId) {
+      if (this.unpaired === null) this.unpaired = now;
+      return;
+    }
+    if (!this.byItem.has(itemId)) {
+      this.byItem.set(itemId, Math.min(this.unpaired ?? now, now));
+      this.unpaired = null;
+    }
+    // Keep only the last few lines in flight.
+    while (this.byItem.size > 20) {
+      const oldest = this.byItem.keys().next().value;
+      if (oldest === undefined) break;
+      this.byItem.delete(oldest);
+    }
   }
 
   /** A line's transcript is done: when it started (now, if no start was seen). */
-  finished(now: number): number {
-    const at = this.started ?? now;
-    this.started = null;
+  finished(now: number, itemId = ""): number {
+    const paired = itemId ? this.byItem.get(itemId) : undefined;
+    if (itemId) this.byItem.delete(itemId);
+    const at = paired ?? this.unpaired ?? now;
+    if (paired === undefined) this.unpaired = null;
     return at;
   }
 
+  /** The speech had no words (a cough, a noise): forget when it started. */
+  discard(itemId = ""): void {
+    if (itemId) this.byItem.delete(itemId);
+    else this.unpaired = null;
+  }
+
   reset(): void {
-    this.started = null;
+    this.byItem.clear();
+    this.unpaired = null;
   }
 }

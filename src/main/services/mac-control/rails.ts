@@ -731,6 +731,7 @@ const AI_BUNDLES = new Set([
   "com.openai.chat",
   "com.openai.codex",
   "ai.perplexity.mac",
+  "com.t3tools.t3code",
 ]);
 const FREE_BUNDLES = new Set([
   ...AI_BUNDLES,
@@ -788,12 +789,16 @@ const RUNS_CODE_BUNDLES = new Set([
   "com.microsoft.rdc.macos",
   "com.utmapp.utm",
   "com.vmware.fusion",
+  "com.philandro.anydesk",
 ]);
 const RUNS_CODE_PREFIXES = [
   "dev.warp.",
   "com.panic.prompt",
   "com.parallels.",
   "org.virtualbox.",
+  "com.p5sys.jump",
+  "com.teamviewer.",
+  "com.edovia.screens",
 ];
 const RUNS_CODE_NAMES = new Set([
   "terminal",
@@ -820,6 +825,11 @@ const RUNS_CODE_NAMES = new Set([
   "parallels desktop",
   "vmware fusion",
   "virtualbox",
+  "jump desktop",
+  "teamviewer",
+  "anydesk",
+  "screens",
+  "screens 5",
 ]);
 
 /** Password managers: Flow never reads, types into or clicks in them. */
@@ -869,11 +879,13 @@ export function isAiApp(front: AppIdentity): boolean {
 }
 
 /**
- * A button that says yes to an agent's permission prompt. In AI apps these
- * are the user's to press. The notch helper keeps the same list.
+ * A button that says yes to an agent's permission prompt, also after a
+ * number, bullet or symbol ("1. Yes", "❯ Yes"). In AI apps, editors and
+ * terminals these are the user's to press. The notch helper keeps the same
+ * list.
  */
 export const PERMISSION_LABEL =
-  /^(yes|proceed|continue|ok|okay|accept|allow|approve|always allow|don['’]t ask again|full access|trust|run|execute|bypass)\b/i;
+  /^[^\p{L}]{0,8}(yes|proceed|continue|ok|okay|accept|allow|approve|always allow|don['’]t ask again|full access|trust|run|execute|bypass)\b/iu;
 
 export function permissionLabel(labels: readonly unknown[]): string | null {
   for (const label of labels) {
@@ -1063,7 +1075,9 @@ export function opensFromMenu(
   )
     return true;
   if (items.some((item) => /^open with\b/i.test(item))) return true;
-  if (items.slice(0, -1).some((item) => /^services$/i.test(item))) return true;
+  // Services and Quick Actions run workflows and scripts, wherever they show.
+  if (items.some((item) => /^(services|quick actions)$/i.test(item)))
+    return true;
   return /\b(terminal|iterm2?)\b/i.test(items.at(-1) ?? "");
 }
 

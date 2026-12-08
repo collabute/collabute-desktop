@@ -64,47 +64,76 @@ extension AXBridge {
         return info
     }
 
-    /// Whether an app is asking the user something: a dialog or sheet, or a
-    /// button that says yes to a permission prompt ("Allow", "Run",
-    /// "Always allow"…) anywhere in its windows. Its web content is switched
-    /// on first, so Electron apps' buttons are seen.
+    /// Whether an app is asking the user something: a real dialog or sheet,
+    /// or a visible button that says yes to a permission prompt ("Allow",
+    /// "Run", "1. Yes"…) in its windows. Its web content is switched on
+    /// first, so Electron apps' buttons are seen. The scan stops when the
+    /// call is cancelled, and after 1500 elements or 300 ms (`complete`
+    /// says whether it saw everything).
     private func promptVisible(_ request: AXRequest) -> [String: Any] {
         guard let pid = request.int("pid"), pid > 0 else { return fail("INVALID_ARGS", "pid is needed.") }
+        let token = request.string("token")
         let root = AXUIElementCreateApplication(pid_t(pid))
-        AXUIElementSetMessagingTimeout(root, 2)
+        AXUIElementSetMessagingTimeout(root, 1)
         if let app = NSRunningApplication(processIdentifier: pid_t(pid)) { enableWebContent(app) }
         let windows = (attribute(root, kAXWindowsAttribute) as? [AXUIElement]) ?? []
-        var seen = 0
         for window in windows.prefix(8) {
             let subrole = string(window, kAXSubroleAttribute) ?? ""
             if ["AXDialog", "AXSystemDialog"].contains(subrole) {
-                return ["ok": true, "prompt": true, "label": string(window, kAXTitleAttribute) ?? "a dialog"]
+                return ["ok": true, "prompt": true, "complete": true, "label": string(window, kAXTitleAttribute) ?? "a dialog"]
             }
+        }
+        var budget = ScanBudget(nodes: 1_500, seconds: 0.3)
+        for window in windows.prefix(8) {
             var queue: [(AXUIElement, Int)] = [(window, 0)]
-            while !queue.isEmpty, seen < 3_000 {
-                let (node, depth) = queue.removeFirst()
-                seen += 1
+            var next = 0
+            while next < queue.count {
+                if cancelled.contains(token) { return fail("CANCELLED", "Stopped: the call ran out of time.") }
+                guard budget.spend() else { return ["ok": true, "prompt": false, "complete": false] }
+                let (node, depth) = queue[next]
+                next += 1
+                // Hidden parts of the window ask nothing.
+                if (attribute(node, kAXHiddenAttribute) as? Bool) == true { continue }
                 let role = string(node, kAXRoleAttribute) ?? ""
                 if role == "AXSheet" {
-                    return ["ok": true, "prompt": true, "label": "a sheet"]
+                    return ["ok": true, "prompt": true, "complete": true, "label": "a sheet"]
                 }
-                if role == "AXButton", AXBridge.isPermissionLabel(label(node)) {
-                    return ["ok": true, "prompt": true, "label": label(node)]
+                if role == "AXButton", AXBridge.isPermissionLabel(label(node)),
+                   let rect = frame(node), rect.width > 0, rect.height > 0 {
+                    return ["ok": true, "prompt": true, "complete": true, "label": label(node)]
                 }
                 guard depth < 40, let children = attribute(node, kAXChildrenAttribute) as? [AXUIElement] else { continue }
                 for child in children { queue.append((child, depth + 1)) }
             }
         }
-        return ["ok": true, "prompt": false]
+        return ["ok": true, "prompt": false, "complete": true]
     }
 
     /// A yes to a permission prompt. Keep in step with PERMISSION_LABEL in rails.ts.
     static func isPermissionLabel(_ text: String) -> Bool {
         let label = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return label.range(
-            of: #"^(yes|proceed|continue|ok|okay|accept|allow|approve|always allow|don['’]t ask again|full access|trust|run|execute|bypass)\b"#,
+            of: #"^[^\p{L}]{0,8}(yes|proceed|continue|ok|okay|accept|allow|approve|always allow|don['’]t ask again|full access|trust|run|execute|bypass)\b"#,
             options: [.regularExpression, .caseInsensitive]
         ) != nil
+    }
+
+    /// A scan's limit: so many elements, or so long, whichever comes first.
+    struct ScanBudget {
+        var nodes: Int
+        let deadline: Date
+
+        init(nodes: Int, seconds: TimeInterval, now: Date = Date()) {
+            self.nodes = nodes
+            deadline = now.addingTimeInterval(seconds)
+        }
+
+        /// One more element, if the budget allows it.
+        mutating func spend(now: Date = Date()) -> Bool {
+            guard nodes > 0, now < deadline else { return false }
+            nodes -= 1
+            return true
+        }
     }
 
     /// A menu item's path from the menu bar (or a context menu) down, given

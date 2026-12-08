@@ -190,20 +190,21 @@ export const MAC_TOOL_DESCRIPTIONS: Record<MacToolName, string> = {
   mac_focus:
     "Bring an open app to the front, and the window whose title contains `window` above its others.",
   mac_click:
-    "Click an element by number from mac_read (ref), or at x/y pixels in the last mac_screenshot. A click that sends, posts, pays, deletes, installs or runs, or lands on something with no label outside AI apps and editors, is held for the user's OK; so are Gatekeeper's Open and double-clicks on apps and scripts in Finder.",
+    "Click an element by number from mac_read (ref), or at x/y pixels in the last mac_screenshot. Held for the user's OK: clicks that send, pay, delete, install, call or run; yes/Allow/Run buttons in AI apps, editors and terminals; menu items mac_menu would hold; opening apps, scripts or installers; and unlabelled spots outside free apps.",
   mac_fill:
     "Set a text field's value by number from mac_read. Password fields are refused.",
   mac_type:
-    "Type text with the keyboard into the focused text field (bring the app forward with `app`; click the field first if nothing editable has focus). \\n is Return and \\t is Tab; other control characters are refused. Line breaks and tabs are held for the user's OK except in AI apps, editors, Notes, TextEdit and iWork (in terminals they run, so they're always held). Password fields are refused.",
+    'Type text into the focused text field (`app` brings it forward; click the field first). \\n is Return, \\t is Tab; other control characters are refused. In AI apps, typing a prompt (with \\n to send) is free, but short answers like "y" or "2" need the user\'s OK. Terminals: all input needs it. Elsewhere outside Notes, TextEdit and iWork, line breaks and tabs need it. Password fields are refused.',
   mac_paste:
-    "Paste text into whatever has focus through the clipboard, which is put back after; fastest for long text. submit presses Return after. submit or line breaks are held for the user's OK except in AI apps, editors, Notes, TextEdit and iWork.",
+    "Paste text into what has focus through the clipboard (put back after); best for long text. submit presses Return after. To send a prompt in an AI app, use mac_paste with submit: true: that's free. Terminals: every paste needs the user's OK; editors: submit or line breaks do; elsewhere submit does (not in Notes, TextEdit, iWork).",
   mac_key:
-    'Press a key or combo, e.g. "return", "escape", "tab", "cmd+shift+t", "cmd+enter", "down", or a few in a row ("tab space"). Return (and ⌃M/⌃J), Space and ⌘⇧/⌘⌥ combos are held for the user\'s OK except in AI apps, editors, Notes, TextEdit and iWork; in terminals and script runners ⌘R too. ⌘Delete, and Delete outside a text field, are always held.',
+    'Press a key or combo, e.g. "return", "escape", "cmd+shift+t", or a few in a row ("tab space"). Needs the user\'s OK: every key in terminals, and in AI apps every key but Escape; in editors Return, ⌘/⌃/⌥ shortcuts and F-keys; elsewhere Return, Space, ⌘⇧/⌘⌥ and character keys off a text field. ⌘Delete, and Delete off a text field, always.',
   mac_scroll:
     "Scroll the app in front (or at x/y pixels in the last screenshot) by lines.",
-  mac_drag: "Drag from one point to another, in pixels of the last screenshot.",
+  mac_drag:
+    "Drag from one point to another, in pixels of the last screenshot. Held when it drags an app or script, or text across lines, or drops onto the Trash, the Dock, an app, a terminal or editor, AirDrop or a person.",
   mac_menu:
-    'Choose a menu bar item by its exact titles, e.g. ["File", "New Window"]. One that sends, deletes, installs or runs is held for the user\'s OK.',
+    'Choose a menu bar item by its exact titles, e.g. ["File", "New Window"]. Held for the user\'s OK when it sends, deletes, installs or runs, opens with another app, or is a Services or Quick Actions item.',
   mac_clipboard:
     "Read the clipboard's text, or put text on it. What a password manager marked private isn't read.",
   mac_applescript:

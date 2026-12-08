@@ -268,6 +268,8 @@ type Call = {
   callId?: string;
   /** The held call this approved one matched, until its gate checks the target. */
   held: Held | null;
+  /** Why this call needs the user's OK, gathered until it first acts: one ask covers them all. */
+  holds: Array<{ title: string; target: unknown; preview?: string }>;
   argsKey: string;
   /** Lets the helper stop typing when the call times out. */
   token: string;
@@ -405,6 +407,7 @@ export class MacControl {
       session: options.session || "flow",
       callId: options.callId,
       held: null,
+      holds: [],
       argsKey: "",
       token: randomUUID(),
       cancelled: false,
@@ -473,7 +476,7 @@ export class MacControl {
       ACTING_OPS.has(op) &&
       !(op === "menu" && args.dryRun === true) &&
       !(op === "clipboard" && args.action === "get");
-    if (acts) this.unchecked(call);
+    if (acts) this.settle(call);
     return this.deps.helper(
       op,
       { ...args, session: call.session, token: call.token },
@@ -481,44 +484,31 @@ export class MacControl {
     );
   }
 
-  /** An approved call goes on only past the check that held it. */
-  private unchecked(call: Call): void {
-    if (call.held) {
-      call.held = null;
-      refuse(
-        "TARGET_CHANGED",
-        "What this acts on changed since the user said yes, so it wouldn't be held the same way now, and nothing was done. Look again, and ask again if it's still wanted."
-      );
-    }
-  }
-
-  /** One helper op; its error ends the call. */
-  private async op(
-    call: Call,
-    op: string,
-    args: Record<string, unknown> = {},
-    timeoutMs = HELPER_TIMEOUT_MS
-  ): Promise<Record<string, unknown>> {
-    const body = await this.raw(call, op, args, timeoutMs);
-    if (body.ok !== true) throw new Refusal(helperFailure(body));
-    return body;
-  }
-
   /**
-   * The approval rail. First time: holds the call with its target and asks.
-   * Approved: goes on only if the target is the one the user said yes to.
+   * Right before a call first acts: every reason it needs the user's OK,
+   * asked as one. The first time it's held and asked; approved, it goes on
+   * only if the same reasons hold for the same targets (else
+   * TARGET_CHANGED), so one yes always runs it.
    */
-  private gate(
-    call: Call,
-    title: string,
-    target: unknown,
-    preview?: string
-  ): void {
-    const fingerprint = stableJson(target);
-    if (call.held) {
-      const same = call.held.fingerprint === fingerprint;
-      call.held = null;
-      if (!same) {
+  private settle(call: Call): void {
+    const holds = call.holds;
+    call.holds = [];
+    const held = call.held;
+    call.held = null;
+    if (holds.length === 0) {
+      if (held) {
+        refuse(
+          "TARGET_CHANGED",
+          "What this acts on changed since the user said yes, so it wouldn't be held the same way now, and nothing was done. Look again, and ask again if it's still wanted."
+        );
+      }
+      return;
+    }
+    const fingerprint = stableJson(
+      holds.map((hold) => ({ title: hold.title, target: hold.target }))
+    );
+    if (held) {
+      if (held.fingerprint !== fingerprint) {
         refuse(
           "TARGET_CHANGED",
           "What this acts on changed since the user said yes (another window, field or item), so nothing was done. Look again, and ask again if it's still wanted."
@@ -544,12 +534,44 @@ export class MacControl {
         expires: now + HOLD_MS,
       });
     }
+    const titles = [...new Set(holds.map((hold) => hold.title))];
+    const previews = [
+      ...new Set(holds.flatMap((hold) => (hold.preview ? [hold.preview] : []))),
+    ];
     throw new Refusal(
       needsApproval(
-        clip(title, 200),
-        preview ? clip(preview, PREVIEW_MAX) : undefined
+        clip(titles.join("; "), 300),
+        previews.length > 0
+          ? clip(previews.join("\n\n"), PREVIEW_MAX)
+          : undefined
       )
     );
+  }
+
+  /** One helper op; its error ends the call. */
+  private async op(
+    call: Call,
+    op: string,
+    args: Record<string, unknown> = {},
+    timeoutMs = HELPER_TIMEOUT_MS
+  ): Promise<Record<string, unknown>> {
+    const body = await this.raw(call, op, args, timeoutMs);
+    if (body.ok !== true) throw new Refusal(helperFailure(body));
+    return body;
+  }
+
+  /**
+   * The approval rail: notes why this call needs the user's OK, with what
+   * it acts on. All of a call's reasons are asked as one, right before it
+   * first acts (`settle`).
+   */
+  private gate(
+    call: Call,
+    title: string,
+    target: unknown,
+    preview?: string
+  ): void {
+    call.holds.push({ title, target, ...(preview ? { preview } : {}) });
   }
 
   /** The held call an approved one answers; used up either way. */
@@ -1110,8 +1132,12 @@ export class MacControl {
       path.length > 0 || role === "AXMenuItem" || role === "AXMenuBarItem"
         ? menuHold(owner, path.length > 0 ? path : labels.slice(0, 1))
         : null;
-    // In AI apps, a yes to their agent's permission prompt is the user's.
-    const permission = isAiApp(owner) ? permissionLabel(labels) : null;
+    // A yes to an agent's permission prompt is the user's: in AI apps,
+    // editors (the Claude Code panel in VS Code) and terminals.
+    const permission =
+      isAiApp(owner) || context === "runsCode" || context === "codeEditor"
+        ? permissionLabel(labels)
+        : null;
     const commit =
       commitLabel(labels) ??
       runs ??
@@ -1412,6 +1438,15 @@ export class MacControl {
     const drop = await this.hit(call, to);
     this.noPasswordManager(source);
     this.noPasswordManager(drop);
+    if (
+      drop.role === "AXSecureTextField" ||
+      source.role === "AXSecureTextField"
+    ) {
+      refuse(
+        "SECURE_FIELD",
+        "That's a password field. Ask the user to fill it."
+      );
+    }
     const trash = trashLabel(drop.labels);
     const why = trash ? null : dragHold(source, drop);
     if (trash || why) {
@@ -1535,7 +1570,7 @@ export class MacControl {
       preview
     );
     if (call.cancelled) refuse("TIMEOUT", "mac_applescript ran out of time.");
-    this.unchecked(call);
+    this.settle(call);
     const run = await this.deps.appleScript(
       args.script,
       SLOW_CALL_TIMEOUT_MS - 5_000
@@ -1604,7 +1639,7 @@ export class MacControl {
       )
     );
     if (call.cancelled) refuse("TIMEOUT", "mac_shortcut ran out of time.");
-    this.unchecked(call);
+    this.settle(call);
     const run = await this.deps.shortcut(
       args.name,
       args.input,

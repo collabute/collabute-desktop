@@ -75,6 +75,12 @@ registerProcessor("${WORKLET_NAME}", FlowLiveCapture);
 
 type ServerEvent = { type: string; [key: string]: unknown };
 
+/** The conversation item a speech or transcript event belongs to, when the server says. */
+function itemIdOf(event: ServerEvent): string {
+  const id = event.itemId ?? event.item_id;
+  return typeof id === "string" ? id : "";
+}
+
 export interface FlowLiveSessionOptions {
   instructions: string;
   headphones: boolean;
@@ -428,14 +434,18 @@ export class FlowLiveSession {
       case "speech-started": {
         // The model heard the user start; with headphones that's the barge-in.
         if (this.player.isPlaying) this.bargeIn();
-        this.lineStarts.began(Date.now());
+        this.lineStarts.began(Date.now(), itemIdOf(event));
         this.heardUser = true;
         this.lastActivityAt = Date.now();
         return;
       }
       case "input-transcription-completed": {
         const text = String(event.transcript ?? "").trim();
-        if (!text) return;
+        // No words (a cough): its start mustn't date the next line.
+        if (!text) {
+          this.lineStarts.discard(itemIdOf(event));
+          return;
+        }
         this.heardUser = true;
         this.lastActivityAt = Date.now();
         this.userText = joinWords(this.userText, text);
@@ -444,7 +454,7 @@ export class FlowLiveSession {
           type: "listening",
           transcript: this.userText,
           line: text,
-          startedAt: this.lineStarts.finished(Date.now()),
+          startedAt: this.lineStarts.finished(Date.now(), itemIdOf(event)),
         });
         return;
       }

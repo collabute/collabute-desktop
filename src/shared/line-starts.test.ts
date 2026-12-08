@@ -17,4 +17,28 @@ describe("LineStarts", () => {
     lines.reset();
     expect(lines.finished(1_100)).toBe(1_100);
   });
+
+  it("pairs starts and transcripts by item id, and a cut-in with the next item", () => {
+    const lines = new LineStarts();
+    lines.began(100);
+    lines.began(130, "item-1");
+    lines.began(300, "item-2");
+    expect(lines.finished(500, "item-2")).toBe(300);
+    expect(lines.finished(520, "item-1")).toBe(100);
+    expect(lines.finished(600, "unknown")).toBe(600);
+  });
+
+  it("never lets a cough's start date the next line", () => {
+    const lines = new LineStarts();
+    // A cough before the question ended: speech, then an empty transcript.
+    lines.began(100, "cough");
+    lines.discard("cough");
+    lines.began(500, "yes");
+    expect(lines.finished(700, "yes")).toBe(500);
+    // The same without item ids.
+    lines.began(100);
+    lines.discard();
+    lines.began(500);
+    expect(lines.finished(700)).toBe(500);
+  });
 });

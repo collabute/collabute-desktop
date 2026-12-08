@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { parseMacArgs, parseMacControlCall } from "./catalogue";
+import {
+  MAC_TOOL_DESCRIPTIONS,
+  parseMacArgs,
+  parseMacControlCall,
+} from "./catalogue";
 import {
   answerMacControlCall,
   HOLD_MS,
@@ -3075,5 +3079,175 @@ describe("AI apps: prompts are free, answers to their agents aren't", () => {
     expect(isAiApp({ app: "", bundleId: "com.apple.Notes" })).toBe(false);
     expect(isShortAnswer("Fix it")).toBe(false);
     expect(permissionLabel(["Run tests"])).toBe("Run tests");
+  });
+});
+
+describe("one ask per call, permission buttons everywhere code runs, and more apps", () => {
+  it("asks once for a call with several reasons, and runs it on that one yes", async () => {
+    const mac = fakeMac({
+      focus_info: () => ({
+        ok: true,
+        secureInput: false,
+        focusedSecure: false,
+        focusedRole: "AXTextArea",
+        focusedLabel: "Terminal 1, zsh",
+      }),
+    });
+    // Conductor (an AI app) with its terminal focused: held as both.
+    mac.setFront(app("Conductor", "com.conductor.app", 60));
+    const { first, second } = await approveAndRun(mac.control, "mac_key", {
+      keys: "return",
+    });
+    const title = approvalOf(first)?.title ?? "";
+    expect(title).toContain("its agent's prompt");
+    expect(title).toContain("everything typed here can run");
+    expect(second.ok).toBe(true);
+    expect(mac.acted()).toEqual(["key"]);
+    // Pasting there: the AI-app and terminal reasons, one ask, one run.
+    const paste = await approveAndRun(mac.control, "mac_paste", {
+      text: "y",
+    });
+    expect(errorOf(paste.first)?.code).toBe("NEEDS_APPROVAL");
+    expect(paste.second.ok).toBe(true);
+    expect(mac.acted()).toEqual(["key", "paste"]);
+  });
+
+  it("holds yes and permission buttons in editors and terminals, after numbers and bullets too", async () => {
+    let hit: Body = {};
+    const mac = fakeMac({
+      hit: () => ({ ok: true, found: true, role: "AXButton", ...hit }),
+    });
+    await mac.control.call("mac_screenshot", {});
+    const click = async () =>
+      approvalOf(await mac.control.call("mac_click", { x: 10, y: 10 }))
+        ?.title ?? null;
+    for (const [appName, bundleId] of [
+      ["Code", "com.microsoft.VSCode"],
+      ["Cursor", "com.todesktop.230313mzl4w4u92"],
+      ["Terminal", "com.apple.Terminal"],
+      ["T3 Code", "com.t3tools.t3code"],
+    ]) {
+      for (const label of [
+        "Yes",
+        "Yes, and don't ask again",
+        "1 Yes",
+        "1. Yes",
+        "❯ Yes",
+        "Continue",
+        "Allow",
+        "Trust",
+      ]) {
+        hit = { labels: [label], app: appName, bundleId };
+        expect(await click()).toBe(`Click "${label}" in ${appName}`);
+      }
+    }
+    // A plain button there, and "Yes" in a normal app, aren't held.
+    hit = {
+      labels: ["Explorer"],
+      app: "Code",
+      bundleId: "com.microsoft.VSCode",
+    };
+    expect(await click()).toBeNull();
+    hit = {
+      labels: ["Yes"],
+      app: "Slack",
+      bundleId: "com.tinyspeck.slackmacgap",
+    };
+    expect(await click()).toBeNull();
+    for (const label of ["2. No", "No, and tell Claude", "Okra", "Yesterday"]) {
+      expect(permissionLabel([label])).toBeNull();
+    }
+    for (const label of ["› 2. Yes", "• Allow", "[Run]", "→ Proceed"]) {
+      expect(permissionLabel([label])).toBe(label);
+    }
+  });
+
+  it("knows T3 Code, remote desktops, password-field drops and Quick Actions", async () => {
+    expect(isAiApp({ app: "", bundleId: "com.t3tools.t3code" })).toBe(true);
+    for (const bundleId of [
+      "com.p5sys.jump.mac.viewer",
+      "com.teamviewer.TeamViewer",
+      "com.philandro.anydesk",
+      "com.edovia.screens.mac",
+      "com.edovia.screens5.mac",
+    ]) {
+      expect(keyContext({ app: "", bundleId })).toBe("runsCode");
+    }
+    for (const name of ["Jump Desktop", "TeamViewer", "AnyDesk", "Screens"]) {
+      expect(isRunsCodeApp({ app: name })).toBe(true);
+    }
+
+    const drop = fakeMac({
+      hit: (args) =>
+        args.x === 10
+          ? {
+              ok: true,
+              found: true,
+              role: "AXStaticText",
+              labels: ["hunter2"],
+              app: "Notes",
+              bundleId: "com.apple.Notes",
+            }
+          : {
+              ok: true,
+              found: true,
+              role: "AXSecureTextField",
+              labels: ["Password"],
+              app: "Safari",
+              bundleId: "com.apple.Safari",
+            },
+    });
+    await drop.control.call("mac_screenshot", {});
+    expect(
+      errorOf(
+        await drop.control.call("mac_drag", {
+          from: { x: 20, y: 20 },
+          to: { x: 200, y: 20 },
+        })
+      )?.code
+    ).toBe("SECURE_FIELD");
+    expect(drop.acted()).toEqual(["screenshot"]);
+
+    const finder = fakeMac({
+      menu: (args) =>
+        args.dryRun
+          ? {
+              ok: true,
+              resolved: args.path,
+              app: "Finder",
+              bundleId: "com.apple.finder",
+            }
+          : { ok: true, pressed: args.path },
+    });
+    for (const path of [
+      ["File", "Quick Actions", "Rotate Left"],
+      ["File", "Quick Actions"],
+      ["Finder", "Services", "Open in Terminal"],
+    ]) {
+      expect(
+        errorOf(await finder.control.call("mac_menu", { app: "Finder", path }))
+          ?.code
+      ).toBe("NEEDS_APPROVAL");
+    }
+    expect(
+      opensFromMenu({ app: "", bundleId: "com.apple.Preview" }, [
+        "Tools",
+        "Quick Actions",
+        "Markup",
+      ])
+    ).toBe(true);
+  });
+
+  it("tells the model the rules it will meet", () => {
+    expect(MAC_TOOL_DESCRIPTIONS.mac_paste).toContain("submit: true");
+    expect(MAC_TOOL_DESCRIPTIONS.mac_key).toContain(
+      "AI apps every key but Escape"
+    );
+    expect(MAC_TOOL_DESCRIPTIONS.mac_key).toContain("every key in terminals");
+    expect(MAC_TOOL_DESCRIPTIONS.mac_key).toContain("in editors Return");
+    expect(MAC_TOOL_DESCRIPTIONS.mac_type).toContain("Terminals: all input");
+    for (const description of Object.values(MAC_TOOL_DESCRIPTIONS)) {
+      expect(description.length).toBeLessThan(450);
+    }
   });
 });

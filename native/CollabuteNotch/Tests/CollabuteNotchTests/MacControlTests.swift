@@ -81,9 +81,24 @@ final class MacControlTests: XCTestCase {
         for label in ["Allow", "Always allow", "Yes, proceed", "Don’t ask again", "Run", "OK", "Bypass permissions", "Full access"] {
             XCTAssertTrue(AXBridge.isPermissionLabel(label), label)
         }
-        for label in ["Send", "Cancel", "Running", "Okra", "Deny", "New chat"] {
+        // After a number, bullet or symbol, as terminal and webview prompts show them.
+        for label in ["1 Yes", "1. Yes", "❯ Yes", "› 2. Yes, and don't ask again", "• Allow", "[Run]"] {
+            XCTAssertTrue(AXBridge.isPermissionLabel(label), label)
+        }
+        for label in ["Send", "Cancel", "Running", "Okra", "Deny", "New chat", "3. No"] {
             XCTAssertFalse(AXBridge.isPermissionLabel(label), label)
         }
+    }
+
+    func testPromptScansStopAtTheirBudget() {
+        let start = Date()
+        var budget = AXBridge.ScanBudget(nodes: 2, seconds: 0.3, now: start)
+        XCTAssertTrue(budget.spend(now: start))
+        XCTAssertTrue(budget.spend(now: start))
+        XCTAssertFalse(budget.spend(now: start))
+        var timed = AXBridge.ScanBudget(nodes: 1_500, seconds: 0.3, now: start)
+        XCTAssertTrue(timed.spend(now: start.addingTimeInterval(0.29)))
+        XCTAssertFalse(timed.spend(now: start.addingTimeInterval(0.31)))
     }
 
     func testLegacyKeyFlagsNeverTrap() {
