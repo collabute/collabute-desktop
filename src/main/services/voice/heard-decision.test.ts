@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import {
   heardDecision,
+  APPROVAL_QUESTION,
+  heardApproval,
   SpokenQuestions,
   type HeardLine,
 } from "./heard-decision";
@@ -106,7 +108,53 @@ describe("heardDecision", () => {
   });
 });
 
+describe("heardApproval", () => {
+  it("classifies against the fixed question, never the action's title", async () => {
+    const asked: string[] = [];
+    const answer = await heardApproval({
+      heard: () => ({ text: "sure thing, that works", at: 200 }),
+      since: 100,
+      classify: async (question) => {
+        asked.push(question);
+        return "yes";
+      },
+      sleep: noWait,
+    });
+    expect(answer).toBe("yes");
+    expect(asked).toEqual([APPROVAL_QUESTION]);
+    expect(APPROVAL_QUESTION).toBe(
+      "Do you approve the action shown on screen?"
+    );
+  });
+});
+
 describe("SpokenQuestions", () => {
+  it("counts a barge-in during the question as its end", async () => {
+    const questions = new SpokenQuestions();
+    const pending = { at: 100 };
+    const other = { at: 500 };
+    questions.speaking(200);
+    // The user talks over the question: from now their words count.
+    questions.bargeIn(300, [pending, other, null]);
+    expect(questions.endOf(pending)).toBe(300);
+    // A question put after the reply began isn't the one being said.
+    expect(questions.endOf(other)).toBeNull();
+    // Flow finishing later doesn't move it.
+    questions.spoken(400, [pending]);
+    expect(questions.endOf(pending)).toBe(300);
+    const answer = await heardApproval({
+      heard: () => ({ text: "yes", at: 300 }),
+      since: () => questions.endOf(pending),
+      waitMs: 0,
+      sleep: noWait,
+    });
+    expect(answer).toBe("yes");
+    // Talking while Flow is silent marks nothing.
+    const quiet = new SpokenQuestions();
+    quiet.bargeIn(50, [pending]);
+    expect(quiet.endOf(pending)).toBeNull();
+  });
+
   it("counts only words heard after Flow finished asking", async () => {
     const questions = new SpokenQuestions();
     const pending = { at: 100 };

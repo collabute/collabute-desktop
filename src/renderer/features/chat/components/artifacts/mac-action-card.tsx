@@ -1,5 +1,6 @@
 import { t } from "@renderer/lib/i18n";
 import { useState } from "react";
+import { PREVIEW_MAX, visibleText } from "@shared/visible-text";
 import type { MacActionArtifactData } from "@renderer/features/chat/components/types";
 import { ApprovalCard } from "./approval-card";
 import { ActionStateCard, type ActionHeaderInfo } from "./action-card-states";
@@ -9,17 +10,15 @@ type ConfirmActionFn = (
   confirmed: boolean
 ) => Promise<{ success: boolean; error?: string }>;
 
-/** Previews arrive capped (typed text at 300, scripts at 4000); this is a backstop. */
-const PREVIEW_CAP = 4_200;
-
 /**
  * The text a held Mac action would type, paste or run, whole. It came from
  * the screen or the model: shown as plain text, never followed.
  */
 export function macActionPreview(data: MacActionArtifactData): string | null {
   const preview = data.preview ?? data.untrustedPreview;
+  // Control and Unicode direction characters show as escapes: nothing hidden or reordered.
   return typeof preview === "string" && preview.trim()
-    ? preview.slice(0, PREVIEW_CAP)
+    ? visibleText(preview, { cap: PREVIEW_MAX })
     : null;
 }
 

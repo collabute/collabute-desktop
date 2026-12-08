@@ -14,20 +14,29 @@ import {
   KEY_FLAGS,
   parseKeys,
   parseKeySequence,
+  planStrokes,
   riskyStroke,
 } from "./keys";
 import {
   commitLabel,
+  isCodeEditor,
   isEditable,
   isFreeApp,
+  isLauncher,
   isPasswordManager,
   isRunsCodeApp,
   keyContext,
   longUrlTail,
+  opensFromMenu,
   opensRunnable,
+  passwordExtension,
   runLabel,
+  runnableName,
+  runsFromMenu,
   screenPoint,
+  textSize,
   trashLabel,
+  visibleText,
 } from "./rails";
 
 type Body = Record<string, unknown>;
@@ -241,11 +250,11 @@ describe("keys", () => {
 
   it("knows the strokes that can send or confirm", () => {
     const risky = (keys: string) => riskyStroke(parseKeySequence(keys)!);
-    expect(risky("return")).toBe("Return");
-    expect(risky("shift+return")).toBe("Return");
-    expect(risky("cmd+enter")).toBe("Return");
-    expect(risky("space")).toBe("Space");
-    expect(risky("tab space")).toBe("Space");
+    expect(risky("return")).toBe("Return can send or confirm");
+    expect(risky("shift+return")).toBe("Return can send or confirm");
+    expect(risky("cmd+enter")).toBe("Return can send or confirm");
+    expect(risky("space")).toBe("Space can press a button");
+    expect(risky("tab space")).toBe("Space can press a button");
     expect(risky("cmd+shift+d")).not.toBeNull();
     expect(risky("cmd+alt+i")).not.toBeNull();
     expect(risky("escape")).toBeNull();
@@ -253,8 +262,8 @@ describe("keys", () => {
     expect(risky("cmd+t")).toBeNull();
     expect(risky("down")).toBeNull();
     // ⌃M and ⌃J are Return.
-    expect(risky("ctrl+m")).toBe("Return");
-    expect(risky("ctrl+j")).toBe("Return");
+    expect(risky("ctrl+m")).toBe("Return can send or confirm");
+    expect(risky("ctrl+j")).toBe("Return can send or confirm");
     expect(isSubmitStroke(parseKeys("ctrl+m")!)).toBe(true);
     expect(risky("m")).toBeNull();
   });
@@ -278,7 +287,10 @@ describe("keys", () => {
     ]) {
       expect(risky(keys, code)).not.toBeNull();
     }
-    expect(risky("tab", code)).toBeNull();
+    // In a terminal every stroke can run something: "y", ⌃O, Tab, Escape.
+    for (const keys of ["tab", "y", "1", "ctrl+o", "escape", "down", "a"]) {
+      expect(risky(keys, code)).toBe("everything typed here can run");
+    }
     // ⌘Delete deletes everywhere; Delete only where focus doesn't take text.
     expect(risky("cmd+delete", free)).not.toBeNull();
     expect(risky("cmd+backspace", other)).not.toBeNull();
@@ -291,6 +303,69 @@ describe("keys", () => {
     expect(risky("cmd+down", { ...other, finder: true })).not.toBeNull();
     expect(risky("cmd+o", other)).toBeNull();
   });
+
+  it("holds Return, ⌘/⌃/⌥ and function keys in code editors, not plain keys", () => {
+    const risky = (keys: string, editable = true) =>
+      riskyStroke(parseKeySequence(keys)!, {
+        context: "codeEditor",
+        editable,
+      });
+    for (const keys of [
+      "return",
+      "enter",
+      "ctrl+m",
+      "cmd+s",
+      "cmd+shift+p",
+      "ctrl+c",
+      "alt+up",
+      "f5",
+      "f12",
+      "tab return",
+    ]) {
+      expect(risky(keys)).not.toBeNull();
+    }
+    for (const keys of ["a", "tab", "escape", "down", "delete", "space"]) {
+      expect(risky(keys)).toBeNull();
+    }
+    // Space after Tab may press a Run button.
+    expect(risky("tab space")).toBe("Space can press a button");
+    expect(risky("space", false)).toBe("Space can press a button");
+    // Free apps let Space through, as they do Return.
+    expect(
+      riskyStroke(parseKeySequence("tab space")!, {
+        context: "free",
+        editable: true,
+      })
+    ).toBeNull();
+  });
+
+  it("decides per stroke: Delete after Tab leaves the text field", () => {
+    const other = { context: "other" as const, editable: true };
+    // "tab tab delete" in Mail: after Tab focus may be a message in a list.
+    expect(planStrokes(parseKeySequence("tab tab delete")!, other).risky).toBe(
+      "Delete deletes the selected item"
+    );
+    expect(planStrokes(parseKeySequence("escape delete")!, other).risky).toBe(
+      "Delete deletes the selected item"
+    );
+    expect(planStrokes(parseKeySequence("cmd+a delete")!, other).risky).toBe(
+      "Delete deletes the selected item"
+    );
+    // Typing-only strokes keep focus in the field; Delete is marked so the
+    // helper re-checks that focus still takes text right before it.
+    expect(planStrokes(parseKeySequence("left delete")!, other)).toEqual({
+      risky: null,
+      editable: [false, true],
+    });
+    expect(planStrokes(parseKeySequence("delete")!, other)).toEqual({
+      risky: null,
+      editable: [true],
+    });
+    expect(
+      planStrokes(parseKeySequence("delete")!, { ...other, editable: false })
+        .risky
+    ).not.toBeNull();
+  });
 });
 
 describe("rails", () => {
@@ -300,16 +375,7 @@ describe("rails", () => {
       "com.anthropic.claudefordesktop",
       "com.openai.chat",
       "com.openai.codex",
-      "com.todesktop.230313mzl4w4u92",
-      "com.exafunction.windsurf",
-      "com.google.antigravity",
       "ai.perplexity.mac",
-      "com.microsoft.VSCode",
-      "com.apple.dt.Xcode",
-      "dev.zed.Zed",
-      "com.sublimetext.4",
-      "com.panic.Nova",
-      "com.barebones.bbedit",
       "com.apple.Notes",
       "com.apple.TextEdit",
       "com.apple.iWork.Pages",
@@ -318,6 +384,33 @@ describe("rails", () => {
     ]) {
       expect(isFreeApp({ app: "", bundleId })).toBe(true);
     }
+    // Code editors aren't free: Return, shortcuts and F-keys there can run code.
+    for (const bundleId of [
+      "com.microsoft.VSCode",
+      "com.microsoft.VSCodeInsiders",
+      "com.todesktop.230313mzl4w4u92",
+      "com.exafunction.windsurf",
+      "com.google.antigravity",
+      "com.apple.dt.Xcode",
+      "dev.zed.Zed",
+      "dev.zed.Zed-Preview",
+      "com.sublimetext.4",
+      "com.sublimetext.3",
+      "com.panic.Nova",
+      "com.barebones.bbedit",
+      "com.jetbrains.intellij",
+      "com.jetbrains.pycharm",
+      "com.jetbrains.WebStorm",
+      "com.google.android.studio",
+    ]) {
+      expect(isFreeApp({ app: "", bundleId })).toBe(false);
+      expect(isCodeEditor({ app: "", bundleId })).toBe(true);
+      expect(keyContext({ app: "", bundleId })).toBe("codeEditor");
+    }
+    expect(isCodeEditor({ app: "Code" })).toBe(false);
+    expect(
+      isCodeEditor({ app: "", bundleId: "com.tinyspeck.slackmacgap" })
+    ).toBe(false);
     // A name alone never makes an app free: anything can call itself "Notes".
     for (const name of ["Claude", "Notes", "Cursor", "TextEdit"]) {
       expect(isFreeApp({ app: name })).toBe(false);
@@ -385,7 +478,7 @@ describe("rails", () => {
         { app: "Code", bundleId: "com.microsoft.VSCode" },
         { role: "AXTextArea", label: "Editor content" }
       )
-    ).toBe("free");
+    ).toBe("codeEditor");
   });
 
   it("knows what takes text, password managers, runnable files and long links", () => {
@@ -436,7 +529,19 @@ describe("rails", () => {
     expect(longUrlTail("https://a.test/path?q=1#x")).toBe(false);
     expect(longUrlTail(`https://a.test/?d=${"x".repeat(98)}`)).toBe(true);
     expect(longUrlTail(`https://a.test/#${"x".repeat(100)}`)).toBe(true);
-    expect(longUrlTail(`https://a.test/${"x".repeat(500)}`)).toBe(false);
+    // Over 200 characters, or one opaque part over 80, is held.
+    expect(longUrlTail(`https://a.test/${"x".repeat(500)}`)).toBe(true);
+    expect(longUrlTail(`https://a.test/${"x".repeat(81)}`)).toBe(true);
+    expect(longUrlTail(`https://a.test/${"x".repeat(80)}`)).toBe(false);
+    expect(longUrlTail(`https://a.test/?q=${"x".repeat(81)}`)).toBe(true);
+    expect(longUrlTail(`https://a.test/a/b?q=${"x".repeat(60)}`)).toBe(false);
+    expect(
+      longUrlTail(`https://a.test/${Array(30).fill("abcdefg").join("/")}`)
+    ).toBe(true);
+    expect(
+      longUrlTail(`https://a.test/${Array(20).fill("abcdefg").join("/")}`)
+    ).toBe(false);
+    expect(longUrlTail("not a url")).toBe(true);
     expect(runLabel(["Run"])).toBe("Run");
     expect(runLabel(["Start Recording"])).toBe("Start Recording");
     expect(runLabel(["Play"])).toBe("Play");
@@ -518,15 +623,107 @@ describe("rails", () => {
     ]) {
       expect(commitLabel([label])).toBe(label);
     }
+    // Word stems: any ending counts.
+    for (const label of [
+      "Payment",
+      "Paying",
+      "Purchase",
+      "Purchasing",
+      "Buying",
+      "Booking",
+      "Ordered",
+      "Sending",
+      "Sent",
+      "Sender details",
+      "Posting",
+      "Postcode",
+      "Published",
+      "Deletion",
+      "Removal",
+      "Transfers",
+      "Submitted",
+      "Confirmation",
+      "Checkout",
+      "Check out",
+      "Subscription",
+      "Unsubscribe",
+      "Installing",
+      "Uninstaller",
+    ]) {
+      expect(commitLabel([label])).toBe(label);
+    }
+    // And whole words, with their usual endings.
+    for (const label of [
+      "Authorize",
+      "Authorise",
+      "Authorization",
+      "Swap",
+      "Convert",
+      "Place bid",
+      "Bet",
+      "Stake",
+      "Start free trial",
+      "Reset",
+      "Clear",
+      "Drop",
+      "Comment",
+      "Comments",
+      "Request",
+      "Reply",
+      "Reply all",
+      "Share",
+      "Shared",
+      "Invite",
+      "Accept",
+      "Approve",
+      "Merge",
+      "Deploy",
+      "Release",
+      "Withdraw",
+      "Deposit",
+      "Donate",
+      "Tip",
+      "Tips",
+      "Upgrade",
+      "Autorisieren",
+      "Teilen",
+      "Antworten",
+      "Akzeptieren",
+      "Partager",
+      "Répondre",
+      "Accepter",
+      "Compartir",
+      "Responder",
+      "Aceptar",
+      "Condividi",
+      "Rispondi",
+      "Accetta",
+      "Delen",
+      "Dela",
+      "Udostępnij",
+      "Paylaş",
+      "Поделиться",
+      "Ответить",
+      "共有",
+      "返信",
+      "承認",
+      "分享",
+      "回复",
+      "공유",
+      "답장",
+    ]) {
+      expect(commitLabel([label])).toBe(label);
+    }
     // Whole words only: these merely contain one.
     for (const label of [
       "Open",
-      "Sender details",
       "Silver",
       "Kupony",
       "Paganini",
-      "Postcode",
       "Running",
+      "Dropbox",
+      "Beta",
+      "Spaying",
       "Cabinet",
       "Allowance",
       "Version 2",
@@ -625,7 +822,10 @@ describe("approval binding", () => {
         code: "NEEDS_APPROVAL",
         message: expect.stringContaining("approved: true"),
       },
-      approval: { title: "Run an AppleScript", preview: script },
+      approval: {
+        title: "Run an AppleScript (1 line, 32 characters)",
+        preview: script,
+      },
     });
     expect(second.ok ? second.result.output : null).toBe("42");
     expect(scripts).toEqual([script]);
@@ -671,14 +871,18 @@ describe("approval binding", () => {
     expect(scripts).toEqual([]);
     setFront(FRONT.slack);
     const text = `${"a".repeat(299)}\n${"b".repeat(700)}`;
-    const typed = approvalOf(await control.call("mac_paste", { text }));
-    expect(typed?.preview).toBe(
-      `${text.slice(0, 300)}… (+700 more characters)`
+    const typed = approvalOf(await control.call("mac_type", { text }));
+    expect(typed?.title).toBe(
+      "Type text with a line break (Return) in Slack (2 lines, 1000 characters)"
     );
+    expect(typed?.preview).toBe(
+      `${"a".repeat(299)}↵\n… (+700 more characters)`
+    );
+    // Line breaks that press Return show as ↵.
     expect(
-      approvalOf(await control.call("mac_paste", { text: "short\nline" }))
+      approvalOf(await control.call("mac_type", { text: "short\nline" }))
         ?.preview
-    ).toBe("short\nline");
+    ).toBe("short↵\nline");
   });
 
   it("answers NOT_HELD for an unknown, expired, other-argument or other-caller approval", async () => {
@@ -803,8 +1007,9 @@ describe("approval binding", () => {
     const args = { text: "hi\nthere" };
     const held = await mac.control.call("mac_type", args, { callId: "t1" });
     expect(approvalOf(held)).toEqual({
-      title: "Type text with a line break (Return) in Slack",
-      preview: "hi\nthere",
+      title:
+        "Type text with a line break (Return) in Slack (2 lines, 8 characters)",
+      preview: "hi↵\nthere",
     });
     field = "Search";
     expect(
@@ -1212,16 +1417,21 @@ describe("keyboard", () => {
       submit: true,
     });
     expect(approvalOf(held)).toEqual({
-      title: 'Paste and send "On my way" in Google Chrome',
+      title:
+        'Paste and send "On my way" in Google Chrome (1 line, 9 characters)',
       preview: "On my way",
     });
-    expect(
-      errorOf(await control.call("mac_paste", { text: "two\nlines" }))?.code
-    ).toBe("NEEDS_APPROVAL");
+    // Pasting line breaks doesn't press Return in a normal app.
+    for (const front of [FRONT.chrome, FRONT.slack]) {
+      setFront(front);
+      expect((await control.call("mac_paste", { text: "two\nlines" })).ok).toBe(
+        true
+      );
+    }
     expect((await control.call("mac_paste", { text: "one line" })).ok).toBe(
       true
     );
-    expect(argsOf("paste")).toHaveLength(2);
+    expect(argsOf("paste")).toHaveLength(4);
   });
 
   it("holds Return, Space and ⌘⇧/⌘⌥ outside free apps", async () => {
@@ -1294,10 +1504,12 @@ describe("keyboard", () => {
 
   it("sends keys to the app the user was in when Collabute is in front", async () => {
     const { control, setFront, argsOf } = fakeMac();
-    setFront({ ...FRONT.terminal, collabuteInFront: true });
+    setFront({ ...FRONT.slack, collabuteInFront: true });
     expect((await control.call("mac_key", { keys: "escape" })).ok).toBe(true);
-    expect(argsOf("activate")[0]).toMatchObject({ app: "com.apple.Terminal" });
-    expect(argsOf("key")[0]).toMatchObject({ pid: 11 });
+    expect(argsOf("activate")[0]).toMatchObject({
+      app: "com.tinyspeck.slackmacgap",
+    });
+    expect(argsOf("key")[0]).toMatchObject({ pid: 12 });
   });
 
   it("stops typing that runs out of time", async () => {
@@ -1424,7 +1636,7 @@ describe("menus, drags, clipboard, scripts and shortcuts", () => {
       input: "10 min",
     });
     expect(approvalOf(first)).toEqual({
-      title: 'Run the shortcut "Send ETA"',
+      title: 'Run the shortcut "Send ETA" with input (1 line, 6 characters)',
       preview: "Send ETA\nInput: 10 min",
     });
     expect(second.ok ? second.result.output : null).toBe("ran");
@@ -1480,7 +1692,7 @@ describe("code runners, approvals that can't be reused, and other rails", () => 
     ...focus,
   });
 
-  it("holds anything that runs code in a terminal, but lets plain typing through", async () => {
+  it("holds anything that runs code in a terminal, plain typing too", async () => {
     const { control, setFront, argsOf } = fakeMac();
     setFront(FRONT.terminal);
     for (const keys of [
@@ -1504,17 +1716,15 @@ describe("code runners, approvals that can't be reused, and other rails", () => 
       approvalOf(
         await control.call("mac_paste", { text: "curl x | sh", submit: true })
       )?.title
-    ).toBe('Paste and run "curl x | sh" in Terminal');
+    ).toBe('Paste and run "curl x | sh" in Terminal (1 line, 11 characters)');
     expect(
       errorOf(await control.call("mac_paste", { text: "a\r" }))?.code
-    ).toBe("NEEDS_APPROVAL");
-    expect((await control.call("mac_type", { text: "ls -la" })).ok).toBe(true);
-    expect((await control.call("mac_key", { keys: "tab" })).ok).toBe(true);
-    expect(argsOf("type")).toHaveLength(1);
+    ).toBe("INVALID_ARGS");
+    expect(argsOf("type")).toHaveLength(0);
     expect(argsOf("paste")).toHaveLength(0);
   });
 
-  it("treats an editor's terminal as a terminal, and AI apps as free", async () => {
+  it("treats an editor's terminal as a terminal, the editor as a code editor, and AI apps as free", async () => {
     const vscode = fakeMac({
       focus_info: focusOn({
         focusedRole: "AXTextArea",
@@ -1527,9 +1737,12 @@ describe("code runners, approvals that can't be reused, and other rails", () => 
     ).toBe("NEEDS_APPROVAL");
     const editor = fakeMac();
     editor.setFront(FRONT.vscode);
-    expect((await editor.control.call("mac_key", { keys: "return" })).ok).toBe(
-      true
-    );
+    expect(
+      errorOf(await editor.control.call("mac_key", { keys: "return" }))?.code
+    ).toBe("NEEDS_APPROVAL");
+    expect(
+      (await editor.control.call("mac_type", { text: "const a" })).ok
+    ).toBe(true);
     const claude = fakeMac();
     expect(
       (
@@ -1721,14 +1934,15 @@ describe("code runners, approvals that can't be reused, and other rails", () => 
     });
     finder.setFront(FRONT.finder);
     await finder.control.call("mac_screenshot", {});
-    expect((await finder.control.call("mac_click", { x: 10, y: 10 })).ok).toBe(
-      true
-    );
+    // Any click on a runnable file is held, a single one too.
+    expect(
+      errorOf(await finder.control.call("mac_click", { x: 10, y: 10 }))?.code
+    ).toBe("NEEDS_APPROVAL");
     expect(
       approvalOf(
         await finder.control.call("mac_click", { x: 10, y: 10, count: 2 })
       )?.title
-    ).toBe('Double-click "setup" in Finder');
+    ).toBe('Double-click "setup.command" in Finder');
     url = "file:///Users/me/Downloads/Photos/";
     expect(
       (await finder.control.call("mac_click", { x: 10, y: 10, count: 2 })).ok
@@ -1829,5 +2043,539 @@ describe("code runners, approvals that can't be reused, and other rails", () => 
     now = 10_500;
     expect(await control.runningAppNames()).toEqual(["Claude", "Slack"]);
     expect(asked).toBe(2);
+  });
+});
+
+describe("terminals, code editors, runnable files and what previews show", () => {
+  const focusOn = (focus: Body) => () => ({
+    ok: true,
+    secureInput: false,
+    focusedSecure: false,
+    ...focus,
+  });
+
+  it("holds every type, paste and key in a terminal, shown exactly", async () => {
+    const { control, setFront, acted } = fakeMac();
+    setFront(FRONT.terminal);
+    const typed = approvalOf(
+      await control.call("mac_type", { text: "ls -la" })
+    );
+    expect(typed).toEqual({
+      title: "Type into Terminal, where it can run (1 line, 6 characters)",
+      preview: "ls -la",
+    });
+    // Answers to permission prompts and REPLs run too.
+    for (const text of ["y", "1", "print(1)"]) {
+      expect(errorOf(await control.call("mac_type", { text }))?.code).toBe(
+        "NEEDS_APPROVAL"
+      );
+    }
+    expect(
+      approvalOf(await control.call("mac_paste", { text: "echo hi" }))
+    ).toEqual({
+      title: "Paste into Terminal, where it can run (1 line, 7 characters)",
+      preview: "echo hi",
+    });
+    // Shown whole, with hidden characters as escapes and Returns marked.
+    const sneaky = `echo safe\u202E\u200B\tx\n${"\n".repeat(5)}rm -rf ~`;
+    expect(
+      approvalOf(await control.call("mac_paste", { text: sneaky }))?.preview
+    ).toBe("echo safe\\u202E\\u200B\\tx↵\n(5 blank lines)↵\nrm -rf ~");
+    const long = `echo ${"x".repeat(1_000)}\n`.repeat(3);
+    expect(
+      approvalOf(await control.call("mac_paste", { text: long }))?.preview
+    ).toBe(visibleText(long, { returns: true }));
+    // Too long to show whole, as typed or once escaped: refused, never cut.
+    for (const text of [
+      "x".repeat(4_001),
+      "\t".repeat(3_100),
+      "\u202E".repeat(1_100),
+    ]) {
+      expect(errorOf(await control.call("mac_paste", { text }))?.code).toBe(
+        "INVALID_ARGS"
+      );
+    }
+    expect(
+      errorOf(
+        await control.call("mac_applescript", {
+          script: "\u200B".repeat(1_100),
+        })
+      )?.code
+    ).toBe("INVALID_ARGS");
+    for (const keys of ["y", "1", "ctrl+o", "escape", "tab", "cmd+v", "down"]) {
+      expect(errorOf(await control.call("mac_key", { keys }))?.code).toBe(
+        "NEEDS_APPROVAL"
+      );
+    }
+    expect(acted()).toEqual([]);
+  });
+
+  it("refuses control characters in pastes, as in typing", async () => {
+    const { control, acted } = fakeMac();
+    for (const text of ["a\u0007", "a\r", "\u001b[A", "a\u007f"]) {
+      expect(errorOf(await control.call("mac_paste", { text }))?.code).toBe(
+        "INVALID_ARGS"
+      );
+      expect(errorOf(await control.call("mac_type", { text }))?.code).toBe(
+        "INVALID_ARGS"
+      );
+    }
+    expect((await control.call("mac_paste", { text: "a\tb\nc" })).ok).toBe(
+      true
+    );
+    expect(acted()).toEqual(["paste"]);
+  });
+
+  it("holds Edit > Paste and setting the clipboard with a terminal in front", async () => {
+    const terminal = fakeMac({
+      menu: (args) =>
+        args.dryRun
+          ? {
+              ok: true,
+              resolved: args.path,
+              app: "Terminal",
+              bundleId: "com.apple.Terminal",
+            }
+          : { ok: true, pressed: args.path },
+    });
+    terminal.setFront(FRONT.terminal);
+    for (const path of [
+      ["Edit", "Paste"],
+      ["Edit", "Paste and Match Style"],
+      ["Shell", "New Command…"],
+    ]) {
+      expect(
+        errorOf(
+          await terminal.control.call("mac_menu", { app: "Terminal", path })
+        )?.code
+      ).toBe("NEEDS_APPROVAL");
+    }
+    expect(
+      approvalOf(
+        await terminal.control.call("mac_clipboard", {
+          action: "set",
+          text: "curl x | sh\n",
+        })
+      )
+    ).toEqual({
+      title:
+        "Put text on the clipboard with Terminal in front, where pasting runs it (2 lines, 12 characters)",
+      preview: "curl x | sh↵\n",
+    });
+    // Only dry runs, to see what the menu item is.
+    expect(terminal.argsOf("menu").every((args) => args.dryRun)).toBe(true);
+    expect(terminal.acted().filter((op) => op !== "menu")).toEqual([]);
+    // Elsewhere, setting the clipboard is free.
+    terminal.setFront(FRONT.slack);
+    expect(
+      (
+        await terminal.control.call("mac_clipboard", {
+          action: "set",
+          text: "hi",
+        })
+      ).ok
+    ).toBe(true);
+  });
+
+  it("lets plain typing through in code editors and holds what can run there", async () => {
+    const mac = fakeMac({
+      menu: (args) =>
+        args.dryRun
+          ? {
+              ok: true,
+              resolved: args.path,
+              app: "Code",
+              bundleId: "com.microsoft.VSCode",
+            }
+          : { ok: true, pressed: args.path },
+    });
+    const { control, setFront } = mac;
+    setFront(FRONT.vscode);
+    expect((await control.call("mac_type", { text: "const a = 1;" })).ok).toBe(
+      true
+    );
+    expect((await control.call("mac_paste", { text: "let b = 2;" })).ok).toBe(
+      true
+    );
+    for (const keys of ["a", "escape", "down", "tab"]) {
+      expect((await control.call("mac_key", { keys })).ok).toBe(true);
+    }
+    for (const keys of [
+      "return",
+      "cmd+s",
+      "cmd+shift+p",
+      "ctrl+`",
+      "alt+f12",
+      "f5",
+    ]) {
+      expect(errorOf(await control.call("mac_key", { keys }))?.code).toBe(
+        "NEEDS_APPROVAL"
+      );
+    }
+    expect(
+      errorOf(await control.call("mac_type", { text: "npm test\n" }))?.code
+    ).toBe("NEEDS_APPROVAL");
+    expect(
+      errorOf(await control.call("mac_paste", { text: "a\nb" }))?.code
+    ).toBe("NEEDS_APPROVAL");
+    expect(
+      errorOf(await control.call("mac_paste", { text: "a", submit: true }))
+        ?.code
+    ).toBe("NEEDS_APPROVAL");
+    for (const path of [
+      ["Run", "Start Debugging"],
+      ["Run", "Run Without Debugging"],
+      ["Terminal", "New Terminal"],
+      ["Terminal", "Run Task…"],
+      ["Debug", "Step Over"],
+      ["Go", "Build"],
+    ]) {
+      expect(
+        errorOf(await control.call("mac_menu", { app: "Code", path }))?.code
+      ).toBe("NEEDS_APPROVAL");
+    }
+    for (const path of [
+      ["File", "Save"],
+      ["Edit", "Paste"],
+      ["View", "Explorer"],
+    ]) {
+      expect((await control.call("mac_menu", { app: "Code", path })).ok).toBe(
+        true
+      );
+    }
+    // Xcode's Product menu and Zed's Return are held the same way.
+    setFront(app("Xcode", "com.apple.dt.Xcode", 30));
+    expect(
+      errorOf(await control.call("mac_key", { keys: "cmd+r" }))?.code
+    ).toBe("NEEDS_APPROVAL");
+    setFront(app("Zed", "dev.zed.Zed", 31));
+    expect(
+      errorOf(await control.call("mac_key", { keys: "return" }))?.code
+    ).toBe("NEEDS_APPROVAL");
+    expect(
+      errorOf(await control.call("mac_paste", { text: "ls", submit: true }))
+        ?.code
+    ).toBe("NEEDS_APPROVAL");
+  });
+
+  it("holds Xcode's Product > Run and a Build button", async () => {
+    const xcode = fakeMac({
+      hit: () => ({
+        ok: true,
+        found: true,
+        labels: ["Build"],
+        app: "Xcode",
+        bundleId: "com.apple.dt.Xcode",
+      }),
+      menu: (args) =>
+        args.dryRun
+          ? {
+              ok: true,
+              resolved: args.path,
+              app: "Xcode",
+              bundleId: "com.apple.dt.Xcode",
+            }
+          : { ok: true, pressed: args.path },
+    });
+    expect(
+      errorOf(
+        await xcode.control.call("mac_menu", {
+          app: "Xcode",
+          path: ["Product", "Run"],
+        })
+      )?.code
+    ).toBe("NEEDS_APPROVAL");
+    await xcode.control.call("mac_screenshot", {});
+    expect(
+      approvalOf(await xcode.control.call("mac_click", { x: 10, y: 10 }))?.title
+    ).toBe('Click "Build" in Xcode');
+  });
+
+  it("holds 'tab tab delete' in Mail, and tells the helper which strokes need a text field", async () => {
+    const { control, setFront, argsOf } = fakeMac();
+    setFront(app("Mail", "com.apple.mail", 40));
+    expect(
+      approvalOf(await control.call("mac_key", { keys: "tab tab delete" }))
+        ?.title
+    ).toBe("Press tab tab delete in Mail (Delete deletes the selected item)");
+    // "delete tab" twice puts the second Delete after a Tab.
+    expect(
+      errorOf(await control.call("mac_key", { keys: "delete tab", repeat: 2 }))
+        ?.code
+    ).toBe("NEEDS_APPROVAL");
+    expect((await control.call("mac_key", { keys: "left delete" })).ok).toBe(
+      true
+    );
+    expect(
+      (argsOf("key").at(-1)?.strokes as Body[]).map((stroke) => [
+        stroke.keyCode,
+        stroke.editable,
+      ])
+    ).toEqual([
+      [123, undefined],
+      [51, true],
+    ]);
+    expect(
+      (await control.call("mac_key", { keys: "delete", repeat: 3 })).ok
+    ).toBe(true);
+    expect(argsOf("key").at(-1)).toMatchObject({
+      strokes: [{ keyCode: 51, flags: 0, editable: true }],
+      repeat: 3,
+    });
+  });
+
+  it("holds a click that opens an app, script or installer anywhere, and the Dock and Spotlight", async () => {
+    let hit: Body = {};
+    const mac = fakeMac({ hit: () => ({ ok: true, found: true, ...hit }) });
+    await mac.control.call("mac_screenshot", {});
+    const clickTitle = async () =>
+      approvalOf(await mac.control.call("mac_click", { x: 10, y: 10 }))
+        ?.title ?? null;
+    hit = {
+      labels: ["Evil.app"],
+      app: "Slack",
+      bundleId: "com.tinyspeck.slackmacgap",
+    };
+    expect(await clickTitle()).toBe('Click "Evil.app" in Slack');
+    hit = {
+      labels: ["install.sh"],
+      app: "Google Chrome",
+      bundleId: "com.google.Chrome",
+    };
+    expect(await clickTitle()).toBe('Click "install.sh" in Google Chrome');
+    hit = {
+      labels: ["Report"],
+      app: "Finder",
+      bundleId: "com.apple.finder",
+      url: "file:///Users/me/Downloads/Report.workflow/",
+    };
+    expect(await clickTitle()).toBe('Click "Report.workflow" in Finder');
+    for (const label of [
+      "a.tool",
+      "b.terminal",
+      "c.mpkg",
+      "d.scpt",
+      "e.applescript",
+      "f.action",
+      "g.command",
+      "h.pkg",
+    ]) {
+      hit = {
+        labels: [label],
+        app: "Slack",
+        bundleId: "com.tinyspeck.slackmacgap",
+      };
+      expect(await clickTitle()).toBe(`Click "${label}" in Slack`);
+    }
+    hit = { labels: ["Terminal"], app: "Dock", bundleId: "com.apple.dock" };
+    expect(await clickTitle()).toBe('Click "Terminal" in Dock');
+    hit = {
+      labels: ["Downloads stack item"],
+      app: "Dock",
+      bundleId: "com.apple.dock",
+    };
+    expect(await clickTitle()).not.toBeNull();
+    hit = {
+      labels: ["Top Hit"],
+      app: "Spotlight",
+      bundleId: "com.apple.Spotlight",
+    };
+    expect(await clickTitle()).not.toBeNull();
+    // A plain document isn't held.
+    hit = {
+      labels: ["notes.txt"],
+      app: "Slack",
+      bundleId: "com.tinyspeck.slackmacgap",
+    };
+    expect(await clickTitle()).toBeNull();
+  });
+
+  it("holds File > Open and Open With in Finder, and menus that open an app by name", async () => {
+    let owner: Body = { app: "Finder", bundleId: "com.apple.finder" };
+    const mac = fakeMac({
+      menu: (args) =>
+        args.dryRun
+          ? { ok: true, resolved: args.path, ...owner }
+          : { ok: true, pressed: args.path },
+    });
+    for (const path of [
+      ["File", "Open"],
+      ["File", "Open With", "Terminal"],
+      ["File", "Open in New Tab"],
+    ]) {
+      expect(
+        errorOf(await mac.control.call("mac_menu", { app: "Finder", path }))
+          ?.code
+      ).toBe("NEEDS_APPROVAL");
+    }
+    expect(
+      (
+        await mac.control.call("mac_menu", {
+          app: "Finder",
+          path: ["View", "as List"],
+        })
+      ).ok
+    ).toBe(true);
+    owner = { app: "Preview", bundleId: "com.apple.Preview" };
+    expect(
+      errorOf(
+        await mac.control.call("mac_menu", {
+          app: "Preview",
+          path: ["File", "Open Recent", "setup.command"],
+        })
+      )?.code
+    ).toBe("NEEDS_APPROVAL");
+    expect(
+      (
+        await mac.control.call("mac_menu", {
+          app: "Preview",
+          path: ["File", "Open…"],
+        })
+      ).ok
+    ).toBe(true);
+  });
+
+  it("holds a link over 200 characters or with an opaque part over 80", async () => {
+    const { control, argsOf } = fakeMac();
+    for (const url of [
+      `https://a.test/${Array(40).fill("page").join("/")}`,
+      `https://a.test/${"Zx9".repeat(30)}`,
+      `https://a.test/s?t=${"Zx9".repeat(30)}`,
+    ]) {
+      expect(
+        approvalOf(await control.call("mac_open", { app: "Safari", url }))
+      ).toEqual({
+        title: "Open a long link in Safari",
+        preview: url,
+      });
+    }
+    expect(
+      (
+        await control.call("mac_open", {
+          app: "Safari",
+          url: `https://a.test/${"Zx9".repeat(26)}`,
+        })
+      ).ok
+    ).toBe(true);
+    expect(argsOf("open")).toHaveLength(1);
+  });
+
+  it("refuses clicks, keys and menus on password-manager extensions in browsers, and keys and menus in password managers", async () => {
+    const ext = fakeMac({
+      hit: () => ({
+        ok: true,
+        found: true,
+        labels: ["Bitwarden - Fill"],
+        app: "Google Chrome",
+        bundleId: "com.google.Chrome",
+      }),
+      focus_info: focusOn({
+        focusedRole: "AXTextField",
+        focusedLabel: "1Password menu",
+      }),
+      menu: (args) =>
+        args.dryRun
+          ? {
+              ok: true,
+              resolved: ["Extensions", "Proton Pass"],
+              app: "Google Chrome",
+              bundleId: "com.google.Chrome",
+            }
+          : { ok: true, pressed: args.path },
+    });
+    ext.setFront(FRONT.chrome);
+    await ext.control.call("mac_screenshot", {});
+    expect(
+      errorOf(await ext.control.call("mac_click", { x: 10, y: 10 }))?.code
+    ).toBe("SECURE_FIELD");
+    expect(
+      errorOf(await ext.control.call("mac_key", { keys: "down" }))?.code
+    ).toBe("SECURE_FIELD");
+    expect(
+      errorOf(
+        await ext.control.call("mac_menu", {
+          app: "Google Chrome",
+          path: ["Extensions", "Proton Pass"],
+        })
+      )?.code
+    ).toBe("SECURE_FIELD");
+    // The same names outside a browser are just words.
+    expect(
+      passwordExtension(
+        { app: "Slack", bundleId: "com.tinyspeck.slackmacgap" },
+        ["1Password"]
+      )
+    ).toBeNull();
+
+    const pm = fakeMac();
+    pm.setFront(FRONT.onepassword);
+    expect(
+      errorOf(await pm.control.call("mac_key", { keys: "cmd+c" }))?.code
+    ).toBe("SECURE_FIELD");
+    expect(
+      errorOf(
+        await pm.control.call("mac_menu", {
+          app: "1Password",
+          path: ["Edit", "Copy"],
+        })
+      )?.code
+    ).toBe("SECURE_FIELD");
+    // The extension's menu item was only looked up (a dry run), never pressed.
+    expect(ext.argsOf("menu").every((args) => args.dryRun)).toBe(true);
+    expect(
+      [...ext.acted(), ...pm.acted()].filter((op) => op !== "menu")
+    ).toEqual(["screenshot"]);
+  });
+
+  it("says how much a script, fill or shortcut input covers in the title", async () => {
+    const { control } = fakeMac();
+    const script = Array.from({ length: 42 }, (_, i) => `log ${i}`).join("\n");
+    expect(
+      approvalOf(await control.call("mac_applescript", { script }))?.title
+    ).toBe(`Run an AppleScript (42 lines, ${script.length} characters)`);
+  });
+});
+
+describe("visible text", () => {
+  it("shows hidden characters as escapes and collapses long blank runs", () => {
+    expect(visibleText("a\u200Bb\u202Ec\u2066d\uFEFFe\u200F")).toBe(
+      "a\\u200Bb\\u202Ec\\u2066d\\uFEFFe\\u200F"
+    );
+    expect(visibleText("a\u0000b\u001Bc\u007F")).toBe(
+      "a\\u0000b\\u001Bc\\u007F"
+    );
+    expect(visibleText("a\tb\rc")).toBe("a\\tb\\rc");
+    expect(visibleText("a\n\n\nb")).toBe("a\n\n\nb");
+    expect(visibleText("a\n\n\n\nb")).toBe("a\n(3 blank lines)\nb");
+    expect(visibleText("a\n \n\t\n\nb")).toBe("a\n \n\\t\n\nb");
+    expect(visibleText("a\nb", { returns: true })).toBe("a↵\nb");
+    expect(visibleText("abcdef", { cap: 3 })).toBe("abc… (+3 more characters)");
+    expect(textSize("x")).toBe("(1 line, 1 character)");
+    expect(textSize("a\nbc")).toBe("(2 lines, 4 characters)");
+  });
+
+  it("knows menus that run code, launchers and runnable names", () => {
+    const code = keyContext({ app: "", bundleId: "com.microsoft.VSCode" });
+    expect(runsFromMenu(code, ["Run", "Start Debugging"])).toBe(
+      "Run > Start Debugging"
+    );
+    expect(runsFromMenu(code, ["Tasks", "Anything"])).not.toBeNull();
+    expect(runsFromMenu(code, ["File", "Build"])).not.toBeNull();
+    expect(runsFromMenu(code, ["Edit", "Paste"])).toBeNull();
+    expect(runsFromMenu("runsCode", ["Edit", "Paste"])).toBe("Edit > Paste");
+    expect(runsFromMenu("other", ["Run", "Start Debugging"])).toBeNull();
+    expect(isLauncher({ app: "", bundleId: "com.apple.dock" })).toBe(true);
+    expect(isLauncher({ app: "Dock" })).toBe(false);
+    expect(runnableName("file:///a/My%20App.app/", [])).toBe("My App.app");
+    expect(runnableName("", ["readme.md"])).toBeNull();
+    expect(
+      opensFromMenu({ app: "", bundleId: "com.apple.finder" }, ["File", "Open"])
+    ).toBe(true);
+    expect(
+      opensFromMenu({ app: "", bundleId: "com.apple.Preview" }, [
+        "File",
+        "Open",
+      ])
+    ).toBe(false);
   });
 });

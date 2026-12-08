@@ -60,8 +60,14 @@ describe("MacActionCard", () => {
       macActionPreview(held({ untrustedPreview: "x".repeat(4_000) }))?.length
     ).toBe(4_000);
     expect(
-      macActionPreview(held({ untrustedPreview: "x".repeat(9_000) }))?.length
-    ).toBe(4_200);
+      macActionPreview(held({ untrustedPreview: "x".repeat(9_000) }))
+    ).toBe(`${"x".repeat(6_000)}… (+3000 more characters)`);
+    // Hidden and direction characters show as escapes.
+    expect(
+      macActionPreview(
+        held({ untrustedPreview: "rm\u202E -rf\u200B\u0007\n\n\n\n\nx" })
+      )
+    ).toBe("rm\\u202E -rf\\u200B\\u0007\n(4 blank lines)\nx");
     const long = render(
       held({ untrustedPreview: `${"line\n".repeat(80)}end` })
     );

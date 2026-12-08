@@ -36,6 +36,28 @@ final class MacControlTests: XCTestCase {
         XCTAssertEqual(AXBridge.appKey("  Google Chrome "), "google chrome")
     }
 
+    func testOnlyTextFieldsAndEditableWebContentTakeText() {
+        for role in ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"] {
+            XCTAssertTrue(AXBridge.takesText(role: role, subrole: "", editableAncestor: false))
+        }
+        XCTAssertTrue(AXBridge.takesText(role: "AXGroup", subrole: "", editableAncestor: true))
+        XCTAssertTrue(AXBridge.takesText(role: "AXButton", subrole: "AXSearchField", editableAncestor: false))
+        for role in ["AXButton", "AXRow", "AXList", "AXWebArea", ""] {
+            XCTAssertFalse(AXBridge.takesText(role: role, subrole: "", editableAncestor: false))
+        }
+    }
+
+    func testStrokesCarryWhetherTheyNeedATextField() {
+        let parsed = AXBridge.parseStrokes([
+            ["keyCode": 48, "flags": 0],
+            ["keyCode": 51, "flags": 0, "editable": true],
+        ])
+        XCTAssertEqual(parsed?.map { $0.0 }, [48, 51])
+        XCTAssertEqual(parsed?.map { $0.2 }, [false, true])
+        XCTAssertNil(AXBridge.parseStrokes([["keyCode": 200]]))
+        XCTAssertNil(AXBridge.parseStrokes([["flags": 0]]))
+    }
+
     func testCancelledTokensAreRemembered() {
         let tokens = TokenSet()
         XCTAssertFalse(tokens.contains("t1"))

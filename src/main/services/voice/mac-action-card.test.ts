@@ -12,7 +12,8 @@ describe("macActionCard", () => {
     ).toEqual({
       title: "Paste and send in Slack",
       detail: undefined,
-      preview: "On my way↵\nsee you",
+      // The executor marks line breaks that press Return; the card doesn't re-mark.
+      preview: "On my way\nsee you",
     });
     expect(
       macActionCard({
@@ -23,7 +24,19 @@ describe("macActionCard", () => {
     ).toEqual({
       title: "Run an AppleScript",
       detail: undefined,
-      preview: "**bold**",
+      preview: "**bold**\\u0007",
+    });
+    // Direction and format controls can't hide or reorder what runs.
+    expect(
+      macActionCard({
+        kind: "mac_action",
+        title: "Run\u202E an AppleScript",
+        preview: "echo hi\u202Eevil\u200B\n\n\n\n\nend",
+      })
+    ).toEqual({
+      title: "Run\\u202E an AppleScript",
+      detail: undefined,
+      preview: "echo hi\\u202Eevil\\u200B\n(4 blank lines)\nend",
     });
     expect(
       macActionCard({ kind: "mac_action", title: "Press Return in Mail" })
@@ -31,19 +44,19 @@ describe("macActionCard", () => {
       title: "Press Return in Mail",
       detail: undefined,
     });
-    // A whole script shows (the notch scrolls it), tabs marked.
+    // A whole script shows (the notch scrolls it), tabs as \t.
     const script = `a\tb\n${"x".repeat(3_990)}`;
     expect(
       macActionCard({ kind: "mac_action", title: "T", preview: script })
         ?.preview
-    ).toBe(`a⇥b↵\n${"x".repeat(3_990)}`);
+    ).toBe(`a\\tb\n${"x".repeat(3_990)}`);
     expect(
       macActionCard({
         kind: "mac_action",
         title: "T",
         preview: "x".repeat(9_000),
       })?.preview
-    ).toHaveLength(4_200);
+    ).toBe(`${"x".repeat(6_000)}… (+3000 more characters)`);
   });
 
   it("leaves other confirmations alone", () => {

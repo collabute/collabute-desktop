@@ -1,5 +1,12 @@
 import { classifyConfirmation } from "../../../shared/voice-agent";
 
+/**
+ * What a yes or no is classified against. Never the held action's own
+ * title: that can come from a page or a message, written to sway the
+ * classifier.
+ */
+export const APPROVAL_QUESTION = "Do you approve the action shown on screen?";
+
 /** What Flow Live last heard the user say, and when. */
 export type HeardLine = { text: string; at: number };
 
@@ -65,6 +72,16 @@ export async function heardDecision(
 }
 
 /**
+ * The user's yes or no to a held action, always classified against
+ * APPROVAL_QUESTION: a title written by a page or message can't steer it.
+ */
+export function heardApproval(
+  input: Omit<HeardDecisionInput, "question">
+): Promise<"yes" | "no" | null> {
+  return heardDecision({ ...input, question: APPROVAL_QUESTION });
+}
+
+/**
  * When Flow Live finished saying each question waiting on a yes: only what
  * the user says after that answers it. A question is the first reply Flow
  * starts after the question was put to it; later replies don't move it.
@@ -83,8 +100,26 @@ export class SpokenQuestions {
     now: number,
     waiting: ReadonlyArray<{ at: number } | null | undefined>
   ): void {
-    const started = this.speakingSince;
+    this.mark(now, waiting);
     this.speakingSince = null;
+  }
+
+  /**
+   * The user talked over the question: what they say from now counts, so a
+   * "yes" over its tail isn't lost.
+   */
+  bargeIn(
+    now: number,
+    waiting: ReadonlyArray<{ at: number } | null | undefined>
+  ): void {
+    this.mark(now, waiting);
+  }
+
+  private mark(
+    now: number,
+    waiting: ReadonlyArray<{ at: number } | null | undefined>
+  ): void {
+    const started = this.speakingSince;
     if (started === null) return;
     for (const question of waiting) {
       if (question && started >= question.at && !this.ends.has(question))

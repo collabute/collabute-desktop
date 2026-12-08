@@ -388,22 +388,52 @@ extension AXBridge {
         }
     }
 
-    /// One or more strokes (`strokes: [{keyCode, flags}]`, or one
-    /// `keyCode`/`flags`), `repeat` times, into the pinned app. A key may move
-    /// focus (Tab does), so between strokes the app is checked, and that the
-    /// newly focused element isn't a password field.
-    private func key(_ request: AXRequest) -> [String: Any] {
-        var strokes: [(CGKeyCode, CGEventFlags)] = []
-        if let list = request.args["strokes"] as? [[String: Any]] {
-            for stroke in list {
-                guard let code = (stroke["keyCode"] as? NSNumber)?.intValue, (0...127).contains(code) else {
-                    return fail("INVALID_ARGS", "Each stroke needs a keyCode.")
-                }
-                let flags = (stroke["flags"] as? NSNumber)?.uint64Value ?? 0
-                strokes.append((CGKeyCode(code), CGEventFlags(rawValue: flags)))
+    /// The focused element takes text: a text field or area, combo or
+    /// search field, or editable web content. Never a password field.
+    func focusTakesText() -> Bool {
+        guard let focused = focusedElement(), !isSecure(focused) else { return false }
+        return AXBridge.takesText(
+            role: string(focused, kAXRoleAttribute) ?? "",
+            subrole: string(focused, kAXSubroleAttribute) ?? "",
+            editableAncestor: attribute(focused, "AXEditableAncestor") != nil
+        )
+    }
+
+    static func takesText(role: String, subrole: String, editableAncestor: Bool) -> Bool {
+        ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"].contains(role)
+            || subrole == "AXSearchField"
+            || editableAncestor
+    }
+
+    /// `strokes: [{keyCode, flags, editable?}]`; nil when one is unreadable.
+    static func parseStrokes(_ list: [[String: Any]]) -> [(CGKeyCode, CGEventFlags, Bool)]? {
+        var strokes: [(CGKeyCode, CGEventFlags, Bool)] = []
+        for stroke in list {
+            guard let code = (stroke["keyCode"] as? NSNumber)?.intValue, (0...127).contains(code) else {
+                return nil
             }
+            let flags = (stroke["flags"] as? NSNumber)?.uint64Value ?? 0
+            let editable = (stroke["editable"] as? NSNumber)?.boolValue ?? false
+            strokes.append((CGKeyCode(code), CGEventFlags(rawValue: flags), editable))
+        }
+        return strokes
+    }
+
+    /// One or more strokes (`strokes: [{keyCode, flags, editable?}]`, or one
+    /// `keyCode`/`flags`), `repeat` times, into the pinned app. A key may move
+    /// focus (Tab does), so focus is checked again before every stroke: the
+    /// app, that no password field has it, and for a stroke marked
+    /// `editable` (Delete, Space: harmless only in a text field) that a text
+    /// field still has it.
+    private func key(_ request: AXRequest) -> [String: Any] {
+        var strokes: [(CGKeyCode, CGEventFlags, Bool)] = []
+        if let list = request.args["strokes"] as? [[String: Any]] {
+            guard let parsed = AXBridge.parseStrokes(list) else {
+                return fail("INVALID_ARGS", "Each stroke needs a keyCode.")
+            }
+            strokes = parsed
         } else if let code = request.int("keyCode"), (0...127).contains(code) {
-            strokes.append((CGKeyCode(code), CGEventFlags(rawValue: UInt64(max(0, request.double("flags") ?? 0)))))
+            strokes.append((CGKeyCode(code), CGEventFlags(rawValue: UInt64(max(0, request.double("flags") ?? 0))), false))
         }
         guard !strokes.isEmpty, strokes.count <= 10 else { return fail("INVALID_ARGS", "keyCode is needed.") }
         if let blocked = secureBlock() { return blocked }
@@ -411,10 +441,13 @@ extension AXBridge {
         guard let pin = pinned else { return failure ?? fail("FOCUS_CHANGED", "Focus changed.") }
         let times = max(1, min(request.int("repeat") ?? 1, 50))
         for _ in 0..<times {
-            for (code, flags) in strokes {
+            for (code, flags, editable) in strokes {
                 if let stop = interrupted(pin, field: false) { return stop }
                 if let focused = focusedElement(), isSecure(focused) {
                     return fail("SECURE_FIELD", "A password field has focus now, so Flow stopped pressing keys.")
+                }
+                if editable && !focusTakesText() {
+                    return fail("NOT_EDITABLE", "Focus moved off the text field, so Flow stopped before a key that would act on something else there.")
                 }
                 postKey(code, flags: flags)
                 usleep(30_000)

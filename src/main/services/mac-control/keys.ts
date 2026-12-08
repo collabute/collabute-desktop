@@ -181,7 +181,6 @@ export function parseKeySequence(keys: string): KeyStroke[] | null {
 }
 
 const SPACE = 49;
-const KEY_R = 15;
 const KEY_O = 31;
 const KEY_M = 46;
 const KEY_J = 38;
@@ -199,48 +198,97 @@ export function isReturnStroke(stroke: KeyStroke): boolean {
   );
 }
 
-/** Where strokes go, for `riskyStroke`. */
+const FUNCTION_KEYS = new Set([
+  122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111,
+]);
+const TAB = NAMED.tab;
+const ESCAPE = NAMED.escape;
+
+/** Where strokes go, for `planStrokes`. */
 export type StrokeTarget = {
-  /** "free": an AI app, editor or document; "runsCode": a terminal or script runner. */
-  context: "free" | "runsCode" | "other";
-  /** The focused element takes text; Delete there edits text rather than deleting items. */
+  /**
+   * "free": an AI app or document; "codeEditor": an editor or IDE;
+   * "runsCode": a terminal or script runner; "other": anywhere else.
+   */
+  context: "free" | "codeEditor" | "runsCode" | "other";
+  /** The focused element takes text now (before the first stroke). */
   editable: boolean;
   /** Finder is in front: ⌘O and ⌘↓ open (and run) the selection. */
   finder?: boolean;
 };
 
 /**
- * Why these strokes need the user's OK, or null. Everywhere: ⌘Delete, and
- * Delete when the focus doesn't take text (it deletes the selected item);
- * in Finder, ⌘O and ⌘↓. Outside free apps also Return or Enter (⌃M and ⌃J
- * too), Space (presses a focused button, so Tab then Space too), and any
- * ⌘⇧ or ⌘⌥ combo; where code runs, ⌘R as well.
+ * What a few strokes in a row need, decided stroke by stroke. `risky` is
+ * why they need the user's OK, or null. `editable[i]` marks a stroke that's
+ * only harmless while a text field has focus (Delete, Space): the helper
+ * checks focus again right before it and stops if that's no longer so.
+ *
+ * Focus is only known before the first stroke: after Tab, Return, Escape,
+ * a function key or any ⌘/⌃/⌥ shortcut, it may be anywhere, so a Delete or
+ * Space after one counts as landing on something that isn't a text field.
  */
-export function riskyStroke(
+export function planStrokes(
   strokes: readonly KeyStroke[],
   target: StrokeTarget = { context: "other", editable: true }
-): string | null {
+): { risky: string | null; editable: boolean[] } {
+  const guards: boolean[] = [];
+  let editable = target.editable;
   for (const stroke of strokes) {
     const cmd = has(stroke, KEY_FLAGS.cmd);
+    const modified =
+      cmd || has(stroke, KEY_FLAGS.ctrl) || has(stroke, KEY_FLAGS.alt);
+    const fkey = FUNCTION_KEYS.has(stroke.keyCode);
+    const risky = (reason: string) => ({ risky: reason, editable: guards });
+    if (target.context === "runsCode")
+      return risky("everything typed here can run");
+    let guard = false;
     if (DELETE_KEYS.has(stroke.keyCode)) {
-      if (cmd) return "⌘Delete deletes";
-      if (!target.editable) return "Delete deletes the selected item";
+      if (cmd) return risky("⌘Delete deletes");
+      if (!editable) return risky("Delete deletes the selected item");
+      guard = true;
     }
     if (
       target.finder &&
       cmd &&
       (stroke.keyCode === KEY_O || stroke.keyCode === DOWN)
     )
-      return "it opens the selected item";
-    if (target.context === "free") continue;
-    if (isReturnStroke(stroke)) return "Return";
-    if (stroke.keyCode === SPACE) return "Space";
-    if (cmd && (has(stroke, KEY_FLAGS.shift) || has(stroke, KEY_FLAGS.alt)))
-      return "a ⌘⇧ or ⌘⌥ shortcut";
-    if (target.context === "runsCode" && cmd && stroke.keyCode === KEY_R)
-      return "⌘R runs it";
+      return risky("it opens the selected item");
+    if (target.context === "codeEditor") {
+      if (isReturnStroke(stroke))
+        return risky("Return can run or accept something here");
+      if (modified) return risky("a ⌘, ⌃ or ⌥ shortcut can run something here");
+      if (fkey) return risky("a function key can run or debug something here");
+    }
+    if (target.context === "other") {
+      if (isReturnStroke(stroke)) return risky("Return can send or confirm");
+      if (stroke.keyCode === SPACE) return risky("Space can press a button");
+      if (cmd && (has(stroke, KEY_FLAGS.shift) || has(stroke, KEY_FLAGS.alt)))
+        return risky("a ⌘⇧ or ⌘⌥ shortcut can send or confirm");
+    }
+    // In free apps Return is free, so a button Space presses is too.
+    if (stroke.keyCode === SPACE && target.context === "codeEditor") {
+      if (!editable) return risky("Space can press a button");
+      guard = true;
+    }
+    guards.push(guard);
+    if (
+      stroke.keyCode === TAB ||
+      stroke.keyCode === ESCAPE ||
+      isReturnStroke(stroke) ||
+      modified ||
+      fkey
+    )
+      editable = false;
   }
-  return null;
+  return { risky: null, editable: guards };
+}
+
+/** Why these strokes need the user's OK, or null. See `planStrokes`. */
+export function riskyStroke(
+  strokes: readonly KeyStroke[],
+  target?: StrokeTarget
+): string | null {
+  return planStrokes(strokes, target).risky;
 }
 
 /**

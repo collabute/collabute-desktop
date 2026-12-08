@@ -7,7 +7,7 @@ import {
   type MacToolArgs,
   type MacToolName,
 } from "./catalogue";
-import { parseKeySequence, riskyStroke } from "./keys";
+import { parseKeySequence, planStrokes } from "./keys";
 import {
   commitLabel,
   FINDER_BUNDLE,
@@ -15,13 +15,20 @@ import {
   isFreeApp,
   isGuardedDialog,
   isPasswordManager,
-  isRunsCodeApp,
+  isLauncher,
   keyContext,
   longUrlTail,
+  opensFromMenu,
   opensRunnable,
+  passwordExtension,
+  PREVIEW_MAX,
   runLabel,
+  runnableName,
+  runsFromMenu,
   screenPoint,
+  textSize,
   trashLabel,
+  visibleText,
   type FocusedElement,
   type FrontWindow,
   type ScreenshotFrame,
@@ -136,10 +143,17 @@ const ACTING_OPS = new Set([
   "clipboard",
 ]);
 
-/** Typed or pasted text for an approval: the first 300 characters, and how many more there are. */
-export function textPreview(text: string): string {
-  if (text.length <= TEXT_PREVIEW) return text;
-  return `${text.slice(0, TEXT_PREVIEW)}… (+${text.length - TEXT_PREVIEW} more characters)`;
+/**
+ * Typed or pasted text for an approval, as `visibleText` shows it: line
+ * breaks marked ↵ (Return), control characters escaped. Whole where the
+ * text goes into a terminal; elsewhere the first 300 characters and how
+ * many more there are.
+ */
+export function textPreview(text: string, whole = false): string {
+  return visibleText(text, {
+    returns: true,
+    ...(whole ? {} : { cap: TEXT_PREVIEW }),
+  });
 }
 
 /** Tools that don't need Accessibility (screenshots need Screen Recording instead). */
@@ -219,6 +233,7 @@ const HELPER_CODES: Record<string, MacErrorCode> = {
   SECURE_FIELD: "SECURE_FIELD",
   SECURE_INPUT: "SECURE_INPUT",
   SCREEN_LOCKED: "SCREEN_LOCKED",
+  NOT_EDITABLE: "FAILED",
   TIMEOUT: "TIMEOUT",
   CANCELLED: "TIMEOUT",
   BAD_URL: "INVALID_ARGS",
@@ -524,7 +539,7 @@ export class MacControl {
     throw new Refusal(
       needsApproval(
         clip(title, 200),
-        preview ? clip(preview, SCRIPT_CAP + 100) : undefined
+        preview ? clip(preview, PREVIEW_MAX) : undefined
       )
     );
   }
@@ -717,6 +732,48 @@ export class MacControl {
       unlabelledPress: hit.unlabelledPress === true,
       url: str(hit.url),
     };
+  }
+
+  /**
+   * What goes into a terminal, or runs, is shown whole to the user, so it
+   * can't be longer than that: at most SCRIPT_CAP characters, and at most
+   * PREVIEW_MAX once escaped and marked (so no preview is ever cut).
+   */
+  private wholeOrRefuse(
+    text: string,
+    preview: string = textPreview(text, true)
+  ): void {
+    if (text.length > SCRIPT_CAP || preview.length > PREVIEW_MAX) {
+      refuse(
+        "INVALID_ARGS",
+        `That's ${text.length} characters (${preview.length} as shown, with line breaks and hidden characters marked); what runs is shown whole to the user first, so at most ${SCRIPT_CAP} (${PREVIEW_MAX} shown). Split it.`
+      );
+    }
+  }
+
+  /** A preview that must show whole: refused if it couldn't. */
+  private shownWhole(preview: string): string {
+    if (preview.length > PREVIEW_MAX) {
+      refuse(
+        "INVALID_ARGS",
+        `That's ${preview.length} characters as shown to the user, at most ${PREVIEW_MAX}. Shorten it.`
+      );
+    }
+    return preview;
+  }
+
+  /** A password manager's browser extension: Flow doesn't click, press keys or choose menus in it. */
+  private noPasswordExtension(
+    owner: { app: string; bundleId?: string },
+    labels: readonly unknown[]
+  ): void {
+    const name = passwordExtension(owner, labels);
+    if (name) {
+      refuse(
+        "SECURE_FIELD",
+        `That's ${name}'s extension, a password manager, and Flow doesn't use it. Ask the user to do it.`
+      );
+    }
   }
 
   /** Flow never reads, types into or clicks in a password manager. */
@@ -983,18 +1040,28 @@ export class MacControl {
         ? { app: str(element.app), bundleId: str(element.bundleId) }
         : front;
     this.noPasswordManager(owner);
-    const commit =
-      commitLabel(labels) ?? (isRunsCodeApp(owner) ? runLabel(labels) : null);
+    this.noPasswordExtension(owner, labels);
+    const context = keyContext(owner);
+    const runs =
+      context === "runsCode" || context === "codeEditor"
+        ? runLabel(labels)
+        : null;
+    const commit = commitLabel(labels) ?? runs;
     const unlabelled =
       !target.found || labels.length === 0 || target.unlabelledPress;
     // Gatekeeper's "Open" and password prompts let something run; so does
-    // a double-click on a script or app in Finder.
+    // opening an app, script or installer: a click on one by name anywhere,
+    // a double-click on one (or on what can't be told) in Finder, and a
+    // click in the Dock or Spotlight, which opens what it lands on.
     const guarded = isGuardedDialog(owner);
+    const runnable = runnableName(target.url, labels);
     const opensFile =
-      count === 2 &&
-      button === "left" &&
-      (owner.bundleId ?? "").toLowerCase() === FINDER_BUNDLE &&
-      opensRunnable(target.url, labels);
+      runnable !== null ||
+      (button === "left" &&
+        ((count === 2 &&
+          (owner.bundleId ?? "").toLowerCase() === FINDER_BUNDLE) ||
+          isLauncher(owner)) &&
+        opensRunnable(target.url, labels));
     if (commit || guarded || opensFile || (unlabelled && !isFreeApp(owner))) {
       const verb =
         button === "right"
@@ -1006,9 +1073,11 @@ export class MacControl {
               : "Click";
       const what = commit
         ? `"${commit}"`
-        : labels[0] && !target.unlabelledPress
-          ? `"${clip(labels[0], 60)}"`
-          : "a spot with no label";
+        : runnable
+          ? `"${runnable}"`
+          : labels[0] && !target.unlabelledPress
+            ? `"${clip(labels[0], 60)}"`
+            : "a spot with no label";
       this.gate(call, `${verb} ${what}${owner.app ? ` in ${owner.app}` : ""}`, {
         place: place(front),
         target: {
@@ -1041,6 +1110,15 @@ export class MacControl {
         "That's a password field. Ask the user to fill it."
       );
     }
+    const owner = { app: str(element.app), bundleId: str(element.bundleId) };
+    if (keyContext(owner) === "runsCode") {
+      this.gate(
+        call,
+        `Fill a field in ${owner.app} ${textSize(args.value)}`,
+        { target: { kind: "fill", ref: args.ref, owner: owner.bundleId } },
+        textPreview(args.value, true)
+      );
+    }
     await this.op(call, "set_value", { ref: args.ref, value: args.value });
     return this.done(call, { filled: str(element.label) || args.ref });
   }
@@ -1065,12 +1143,22 @@ export class MacControl {
         `Nothing that takes text has focus in ${front.app} (${focus.role || "nothing"} has). Focus a text field first, e.g. click it.`
       );
     }
-    // Outside free apps a typed line break is Return, which can send or run.
+    // In a terminal anything typed can run, so it all waits for the user's
+    // OK, shown exactly. Elsewhere outside free apps a line break is Return
+    // (it can send or run) and a tab can accept or move focus.
     const context = keyContext(front, focus);
-    if (LINE_BREAK_OR_TAB.test(args.text) && context !== "free") {
+    if (context === "runsCode") {
+      this.wholeOrRefuse(args.text);
       this.gate(
         call,
-        `Type text with ${args.text.includes("\n") ? `a line break (Return${context === "runsCode" ? ", which runs it" : ""})` : "a tab"} in ${front.app}`,
+        `Type into ${front.app}, where it can run ${textSize(args.text)}`,
+        { place: place(front), target: { kind: "focus", ...focus } },
+        textPreview(args.text, true)
+      );
+    } else if (LINE_BREAK_OR_TAB.test(args.text) && context !== "free") {
+      this.gate(
+        call,
+        `Type text with ${args.text.includes("\n") ? "a line break (Return)" : "a tab"} in ${front.app} ${textSize(args.text)}`,
         { place: place(front), target: { kind: "focus", ...focus } },
         textPreview(args.text)
       );
@@ -1088,25 +1176,38 @@ export class MacControl {
     call: Call,
     args: MacToolArgs<"mac_paste">
   ): Promise<MacControlResponse> {
+    if (CONTROL_CHARACTERS.test(args.text)) {
+      return failure(
+        "INVALID_ARGS",
+        "mac_paste pastes text only: line breaks (\\n) and tabs (\\t) are the only control characters it takes."
+      );
+    }
     const front = await this.keyboardTarget(call, args.app);
     this.noPasswordManager(front);
     const focus = await this.focus(call);
     const context = keyContext(front, focus);
-    if (
-      (args.submit || LINE_BREAK_OR_TAB.test(args.text)) &&
-      context !== "free"
-    ) {
-      const verb = context === "runsCode" ? "run" : "send";
+    // A terminal runs what's pasted: always held, shown whole. Submit
+    // sends outside free apps. A pasted line break doesn't send in a normal
+    // app, but in an editor it can land in a terminal or prompt.
+    const lines = args.text.includes("\n");
+    const held =
+      context === "runsCode" ||
+      (context !== "free" && args.submit === true) ||
+      (context === "codeEditor" && lines);
+    if (held) {
+      const whole = context === "runsCode";
+      if (whole) this.wholeOrRefuse(args.text);
+      const verb = whole ? "run" : "send";
       this.gate(
         call,
         args.submit
-          ? `Paste and ${verb} "${clip(args.text.replace(/\s+/g, " ").trim(), 60)}" in ${front.app}`
-          : `Paste text with line breaks in ${front.app}${context === "runsCode" ? " (each line runs)" : ""}`,
+          ? `Paste and ${verb} "${clip(args.text.replace(/\s+/g, " ").trim(), 60)}" in ${front.app} ${textSize(args.text)}`
+          : `Paste into ${front.app}${whole ? ", where it can run" : ""} ${textSize(args.text)}`,
         {
           place: place(front),
           target: { kind: "focus", ...focus, submit: args.submit === true },
         },
-        textPreview(args.text)
+        textPreview(args.text, whole)
       );
     }
     await this.op(
@@ -1138,17 +1239,29 @@ export class MacControl {
       );
     }
     const front = await this.keyboardTarget(call, args.app);
+    this.noPasswordManager(front);
     const focus = await this.focus(call);
+    this.noPasswordExtension(front, [focus.label, focus.description]);
     const context = keyContext(front, focus);
-    const risky = riskyStroke(strokes, {
-      context,
-      editable: focus.editable,
-      finder: (front.bundleId ?? "").toLowerCase() === FINDER_BUNDLE,
-    });
-    if (risky) {
+    // Decided stroke by stroke, over every repeat ("tab delete" twice puts
+    // the second Delete after a Tab); the helper checks focus again before
+    // each stroke that's only harmless in a text field.
+    const repeat = args.repeat ?? 1;
+    const plan = planStrokes(
+      Array.from({ length: repeat }, () => strokes).flat(),
+      {
+        context,
+        editable: focus.editable,
+        finder: (front.bundleId ?? "").toLowerCase() === FINDER_BUNDLE,
+      }
+    );
+    const guarded = strokes.map((_, index) =>
+      plan.editable.some((flag, at) => flag && at % strokes.length === index)
+    );
+    if (plan.risky) {
       this.gate(
         call,
-        `Press ${args.keys} in ${front.app} (${/^(Return|Space|a ⌘)/.test(risky) ? `${risky} ${context === "runsCode" ? "runs code here" : "can send or confirm"}` : risky})`,
+        `Press ${args.keys} in ${front.app} (${plan.risky})`,
         { place: place(front), target: { kind: "focus", ...focus } },
         args.keys
       );
@@ -1157,8 +1270,12 @@ export class MacControl {
       call,
       "key",
       {
-        strokes: strokes.map(({ keyCode, flags }) => ({ keyCode, flags })),
-        repeat: args.repeat ?? 1,
+        strokes: strokes.map(({ keyCode, flags }, index) => ({
+          keyCode,
+          flags,
+          ...(guarded[index] ? { editable: true } : {}),
+        })),
+        repeat,
         pid: front.pid,
         token: call.token,
       },
@@ -1233,6 +1350,7 @@ export class MacControl {
     call: Call,
     args: MacToolArgs<"mac_menu">
   ): Promise<MacControlResponse> {
+    this.noPasswordManager({ app: args.app, bundleId: args.app });
     const found = await this.op(call, "menu", {
       app: args.app,
       path: args.path,
@@ -1243,9 +1361,15 @@ export class MacControl {
       app: str(found.app) || args.app,
       bundleId: str(found.bundleId),
     };
+    this.noPasswordManager(owner);
+    this.noPasswordExtension(owner, resolved);
+    // Sends or deletes; runs, builds or pastes where code runs; opens an
+    // app or script (Finder's Open, Open With…, or one by name).
     const label =
       commitLabel([resolved.at(-1)]) ??
-      (isRunsCodeApp(owner) ? runLabel([resolved.at(-1)]) : null);
+      runsFromMenu(keyContext(owner), resolved) ??
+      (opensFromMenu(owner, resolved) ? resolved.join(" > ") : null) ??
+      runnableName("", resolved);
     if (label) {
       const front = await this.front(call);
       this.gate(
@@ -1274,6 +1398,18 @@ export class MacControl {
     args: MacToolArgs<"mac_clipboard">
   ): Promise<MacControlResponse> {
     if (args.action === "set") {
+      // With a terminal in front, the next ⌘V runs it.
+      const front = await this.front(call);
+      const text = args.text ?? "";
+      if (keyContext(front) === "runsCode") {
+        this.wholeOrRefuse(text);
+        this.gate(
+          call,
+          `Put text on the clipboard with ${front.app} in front, where pasting runs it ${textSize(text)}`,
+          { place: place(front), target: { kind: "clipboard" } },
+          textPreview(text, true)
+        );
+      }
       await this.op(call, "clipboard", {
         action: "set",
         text: args.text ?? "",
@@ -1296,11 +1432,13 @@ export class MacControl {
     call: Call,
     args: MacToolArgs<"mac_applescript">
   ): Promise<MacControlResponse> {
+    const preview = visibleText(args.script);
+    this.wholeOrRefuse(args.script, preview);
     this.gate(
       call,
-      "Run an AppleScript",
+      `Run an AppleScript ${textSize(args.script)}`,
       { target: { kind: "script", hash: sha256(args.script) } },
-      args.script
+      preview
     );
     if (call.cancelled) refuse("TIMEOUT", "mac_applescript ran out of time.");
     this.unchecked(call);
@@ -1355,7 +1493,7 @@ export class MacControl {
     }
     this.gate(
       call,
-      `Run the shortcut "${clip(args.name, 80)}"`,
+      `Run the shortcut "${clip(args.name, 80)}"${args.input === undefined ? "" : ` with input ${textSize(args.input)}`}`,
       {
         target: {
           kind: "shortcut",
@@ -1363,9 +1501,13 @@ export class MacControl {
           input: sha256(args.input ?? ""),
         },
       },
-      args.input === undefined
-        ? args.name
-        : `${args.name}\nInput: ${args.input}`
+      this.shownWhole(
+        visibleText(
+          args.input === undefined
+            ? args.name
+            : `${args.name}\nInput: ${args.input}`
+        )
+      )
     );
     if (call.cancelled) refuse("TIMEOUT", "mac_shortcut ran out of time.");
     this.unchecked(call);

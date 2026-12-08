@@ -87,7 +87,7 @@ import {
 } from "../voice/voice-agent-client";
 import { captureVoiceContext } from "../voice/context-snapshot";
 import {
-  heardDecision,
+  heardApproval,
   SpokenQuestions,
   type HeardLine,
 } from "../voice/heard-decision";
@@ -2456,7 +2456,13 @@ export class SystemDictationController {
     if (this.disposed || !this.live) return;
     // The user's own words, kept even while Flow works: only they can approve a Mac action.
     if (event.type === "listening" && event.transcript.trim()) {
-      this.liveHeard = { text: event.transcript, at: Date.now() };
+      const now = Date.now();
+      // Talking over the question ends it: the answer is under way.
+      this.spokenQuestions.bargeIn(now, [
+        this.pendingConfirmation,
+        this.pendingJobDecision,
+      ]);
+      this.liveHeard = { text: event.transcript, at: now };
     }
     // And only words after Flow finished asking count as the answer.
     if (event.type === "speaking") this.spokenQuestions.speaking(Date.now());
@@ -2752,12 +2758,12 @@ export class SystemDictationController {
    * say after it finished asking; null when their words don't clearly answer
    * (or it hasn't finished asking yet).
    */
-  private heardAnswer(asked: object, question: string) {
+  private heardAnswer(asked: object) {
     const auth = this.options.voiceAgent;
-    return heardDecision({
+    // Classified against a fixed question, never the action's own title.
+    return heardApproval({
       heard: () => this.liveHeard,
       since: () => this.spokenQuestions.endOf(asked),
-      question,
       classify: auth
         ? (asked, transcript) => classifyVoiceDecision(auth, asked, transcript)
         : undefined,
@@ -2776,10 +2782,7 @@ export class SystemDictationController {
     const pending = this.pendingConfirmation;
     let approve = modelApprove;
     if (auth && pending && fresh(pending.at) && pending.kind === "mac_action") {
-      const answer = await this.heardAnswer(
-        pending,
-        pending.title ?? this.decisionQuestion ?? "Go ahead?"
-      );
+      const answer = await this.heardAnswer(pending);
       if (this.pendingConfirmation !== pending) {
         return flowLiveToolOutput({ error: "That's no longer waiting on an answer." });
       }
@@ -2890,7 +2893,7 @@ export class SystemDictationController {
     const job = this.pendingJobDecision;
     if (job && fresh(job.at)) {
       // A job's question can be an agent's Mac action: the user's words decide, as above.
-      const answer = await this.heardAnswer(job, this.decisionQuestion ?? "Go ahead?");
+      const answer = await this.heardAnswer(job);
       if (this.pendingJobDecision !== job) {
         return flowLiveToolOutput({ error: "That's no longer waiting on an answer." });
       }

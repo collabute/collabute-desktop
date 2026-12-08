@@ -128,8 +128,9 @@ export function insideProject(
 
 /**
  * An approval Flow can answer itself, or null to ask the user. A computer
- * mode run (the user's apps, not code) never runs a shell command without
- * the user's OK, whatever the setting: it has no business needing one.
+ * mode run (the user's apps, not code) never runs a shell command, or
+ * edits or writes a file outside its own workspace (`cwd`), without the
+ * user's OK, whatever the setting.
  */
 export function autoDecision(
   request: ApprovalRequest,
@@ -140,6 +141,13 @@ export function autoDecision(
   // Acting for the user out in the world is still theirs to OK.
   if (request.kind === "send") return null;
   if (mode === "computer" && request.kind === "command") return null;
+  // An edit with no paths counts as outside: where it writes can't be told.
+  if (
+    mode === "computer" &&
+    (request.kind === "edit" || request.paths?.length) &&
+    !insideProject(request.paths, cwd)
+  )
+    return null;
   if (autonomy === "sends") return "allow";
   if (request.kind === "command" && isReadOnlyCommand(request.command))
     return "allow";

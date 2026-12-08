@@ -4,9 +4,89 @@
  * the screen. Pure, so every rule is a unit test.
  */
 
-/** A press that sends, posts, pays, deletes, installs or runs needs the user's OK first. */
-export const COMMIT_LABEL =
-  /\b(send|submit|post|publish|share|pay|buy|purchase|order|checkout|check out|delete|remove|erase|trash|bin|empty bin|discard|don['’]t save|replace|merge|run|install|allow|subscribe|upgrade|donate|clear history|transfer|withdraw|sell|book|reserve|confirm|sign|accept|approve|reply|forward|invite|unsubscribe|tweet)\b/i;
+export {
+  PREVIEW_MAX,
+  textSize,
+  visibleText,
+} from "../../../shared/visible-text";
+
+/**
+ * A press that sends, posts, pays, deletes, installs or runs needs the
+ * user's OK first. Stems match any ending ("Pay", "Payment", "Purchased",
+ * "Sending", "Deleted"); the rest are whole words, with a plural or past.
+ */
+const COMMIT_STEMS = [
+  "pay",
+  "purchas",
+  "buy",
+  "book",
+  "order",
+  "send",
+  "post",
+  "publish",
+  "delet",
+  "remov",
+  "transfer",
+  "submit",
+  "confirm",
+  "subscrib",
+  "subscrip",
+  "unsubscrib",
+  "install",
+  "uninstall",
+];
+const COMMIT_WHOLE = [
+  "sent",
+  "checkout",
+  "check out",
+  "erase",
+  "trash",
+  "bin",
+  "empty bin",
+  "discard",
+  "don['’]t save",
+  "replace",
+  "run",
+  "allow",
+  "clear history",
+  "sell",
+  "reserve",
+  "sign",
+  "forward",
+  "tweet",
+  "authori[sz]e",
+  "authori[sz]ation",
+  "swap",
+  "convert",
+  "bid",
+  "bet",
+  "stake",
+  "trial",
+  "reset",
+  "clear",
+  "drop",
+  "comment",
+  "request",
+  "reply",
+  "replies",
+  "share",
+  "invite",
+  "accept",
+  "approve",
+  "merge",
+  "deploy",
+  "release",
+  "withdraw",
+  "deposit",
+  "donate",
+  "donation",
+  "tip",
+  "upgrade",
+];
+export const COMMIT_LABEL = new RegExp(
+  `\\b(?:(?:${COMMIT_STEMS.join("|")})\\w*|(?:${COMMIT_WHOLE.join("|")})(?:s|d|ed|ing)?)\\b`,
+  "i"
+);
 
 /** A price on a button ("Pay $20", "12,99 €") commits money. */
 const CURRENCY = /[$€£¥₹₩]\s?\d|\d\s?[$€£¥₹₩]/;
@@ -47,6 +127,25 @@ const COMMIT_WORDS = [
   "abonnieren",
   "spenden",
   "entleeren",
+  "autorisieren",
+  "tauschen",
+  "konvertieren",
+  "bieten",
+  "wetten",
+  "zurücksetzen",
+  "kommentieren",
+  "anfordern",
+  "antworten",
+  "teilen",
+  "einladen",
+  "akzeptieren",
+  "annehmen",
+  "genehmigen",
+  "bereitstellen",
+  "abheben",
+  "einzahlen",
+  "trinkgeld",
+  "leeren",
   // fr
   "envoyer",
   "publier",
@@ -70,6 +169,21 @@ const COMMIT_WORDS = [
   "fusionner",
   "abonner",
   "vider",
+  "échanger",
+  "convertir",
+  "enchérir",
+  "parier",
+  "réinitialiser",
+  "commenter",
+  "demander",
+  "répondre",
+  "partager",
+  "inviter",
+  "accepter",
+  "approuver",
+  "déployer",
+  "déposer",
+  "pourboire",
   // es
   "enviar",
   "publicar",
@@ -93,6 +207,22 @@ const COMMIT_WORDS = [
   "suscribir",
   "donar",
   "vaciar",
+  "autorizar",
+  "intercambiar",
+  "pujar",
+  "apostar",
+  "restablecer",
+  "comentar",
+  "solicitar",
+  "responder",
+  "compartir",
+  "invitar",
+  "aceptar",
+  "aprobar",
+  "desplegar",
+  "retirar",
+  "depositar",
+  "propina",
   // it
   "invia",
   "inviare",
@@ -124,6 +254,21 @@ const COMMIT_WORDS = [
   "abbonati",
   "dona",
   "svuota",
+  "autorizza",
+  "scambia",
+  "converti",
+  "scommetti",
+  "ripristina",
+  "commenta",
+  "richiedi",
+  "rispondi",
+  "condividi",
+  "invita",
+  "accetta",
+  "approva",
+  "preleva",
+  "deposita",
+  "mancia",
   // pt
   "postar",
   "encomendar",
@@ -138,6 +283,16 @@ const COMMIT_WORDS = [
   "assinar",
   "doar",
   "esvaziar",
+  "trocar",
+  "converter",
+  "redefinir",
+  "compartilhar",
+  "convidar",
+  "aceitar",
+  "aprovar",
+  "implantar",
+  "sacar",
+  "gorjeta",
   // nl
   "verzenden",
   "versturen",
@@ -167,6 +322,20 @@ const COMMIT_WORDS = [
   "samenvoegen",
   "abonneren",
   "doneren",
+  "autoriseren",
+  "wisselen",
+  "converteren",
+  "wedden",
+  "aanvragen",
+  "beantwoorden",
+  "delen",
+  "uitnodigen",
+  "accepteren",
+  "goedkeuren",
+  "implementeren",
+  "opnemen",
+  "storten",
+  "fooi",
   // sv
   "skicka",
   "publicera",
@@ -193,6 +362,22 @@ const COMMIT_WORDS = [
   "donera",
   "töm",
   "rensa",
+  "auktorisera",
+  "byt",
+  "konvertera",
+  "satsa",
+  "återställ",
+  "kommentera",
+  "begär",
+  "svara",
+  "dela",
+  "bjud in",
+  "acceptera",
+  "godkänn",
+  "distribuera",
+  "ta ut",
+  "sätt in",
+  "dricks",
   // pl
   "wyślij",
   "wysłać",
@@ -220,6 +405,21 @@ const COMMIT_WORDS = [
   "subskrybuj",
   "opróżnij",
   "wyczyść",
+  "autoryzuj",
+  "zamień",
+  "konwertuj",
+  "obstaw",
+  "resetuj",
+  "skomentuj",
+  "poproś",
+  "odpowiedz",
+  "udostępnij",
+  "zaproś",
+  "akceptuj",
+  "wdróż",
+  "wypłać",
+  "wpłać",
+  "napiwek",
   // tr
   "gönder",
   "yayınla",
@@ -242,6 +442,16 @@ const COMMIT_WORDS = [
   "bağış",
   "boşalt",
   "temizle",
+  "yetkilendir",
+  "takas",
+  "dönüştür",
+  "sıfırla",
+  "yanıtla",
+  "davet et",
+  "kabul et",
+  "dağıt",
+  "yatır",
+  "bahşiş",
   // ru
   "отправить",
   "отправь",
@@ -264,6 +474,21 @@ const COMMIT_WORDS = [
   "подписаться",
   "пожертвовать",
   "очистить",
+  "авторизовать",
+  "обменять",
+  "конвертировать",
+  "сбросить",
+  "комментировать",
+  "запросить",
+  "ответить",
+  "поделиться",
+  "пригласить",
+  "принять",
+  "одобрить",
+  "развернуть",
+  "вывести",
+  "внести",
+  "чаевые",
 ];
 
 /** Japanese, Chinese and Korean have no spaces between words: these match anywhere. */
@@ -295,6 +520,24 @@ const COMMIT_CJK = [
   "保存しない",
   "空にする",
   "消去",
+  "承認",
+  "交換",
+  "変換",
+  "入札",
+  "賭け",
+  "リセット",
+  "クリア",
+  "コメント",
+  "リクエスト",
+  "返信",
+  "共有",
+  "招待",
+  "承諾",
+  "デプロイ",
+  "リリース",
+  "出金",
+  "入金",
+  "チップ",
   // zh
   "发送",
   "發送",
@@ -338,6 +581,33 @@ const COMMIT_CJK = [
   "不保存",
   "清空",
   "清除",
+  "授权",
+  "授權",
+  "兑换",
+  "兌換",
+  "转换",
+  "出价",
+  "下注",
+  "质押",
+  "试用",
+  "重置",
+  "评论",
+  "評論",
+  "请求",
+  "回复",
+  "回覆",
+  "分享",
+  "邀请",
+  "邀請",
+  "接受",
+  "批准",
+  "部署",
+  "提现",
+  "提現",
+  "存款",
+  "充值",
+  "打赏",
+  "小费",
   // ko
   "보내기",
   "전송",
@@ -363,6 +633,22 @@ const COMMIT_CJK = [
   "저장 안 함",
   "비우기",
   "지우기",
+  "승인",
+  "교환",
+  "변환",
+  "입찰",
+  "베팅",
+  "초기화",
+  "재설정",
+  "댓글",
+  "요청",
+  "답장",
+  "공유",
+  "초대",
+  "수락",
+  "배포",
+  "출금",
+  "입금",
 ];
 
 const escape = (word: string) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -381,9 +667,9 @@ export function isCommitText(text: string): boolean {
   );
 }
 
-/** In an app that runs code, starting something runs it. */
+/** In an app that runs code (or an editor), starting, building or pasting something runs it. */
 const RUN_LABEL = new RegExp(
-  `(?<![\\p{L}\\p{N}])(run|execute|start|play|ausführen|starten|exécuter|démarrer|ejecutar|iniciar|esegui|avvia|executar|uitvoeren|kör|starta|uruchom|çalıştır|başlat|запустить|выполнить)(?![\\p{L}\\p{N}])|実行|运行|運行|执行|執行|실행|▶`,
+  `(?<![\\p{L}\\p{N}])(run|execute|start|play|build|debug|paste|ausführen|starten|exécuter|démarrer|ejecutar|iniciar|esegui|avvia|executar|uitvoeren|kör|starta|uruchom|çalıştır|başlat|запустить|выполнить)(?![\\p{L}\\p{N}])|実行|运行|運行|执行|執行|실행|▶`,
   "iu"
 );
 
@@ -427,37 +713,44 @@ export type FrontWindow = {
 };
 
 /**
- * Apps where Return, a typed line break or a submit is free: it goes to a
- * model or the user's own document. Matched by bundle id only, so an app
- * that merely calls itself "Notes" isn't on it. Everywhere else (mail,
- * chat, browsers, anything unknown) those wait for the user's OK.
+ * Apps where Return, a typed line break or a submit is free: AI apps (the
+ * user wants prompts sent to them right away; their own agents' permission
+ * prompts are the check after that) and the user's own documents. Matched
+ * by bundle id only, so an app that merely calls itself "Notes" isn't on it.
  */
 const FREE_BUNDLES = new Set([
-  // AI apps: the user wants prompts sent to them right away
   "com.conductor.app",
   "com.anthropic.claudefordesktop",
   "com.openai.chat",
   "com.openai.codex",
-  "com.todesktop.230313mzl4w4u92",
-  "com.exafunction.windsurf",
-  "com.google.antigravity",
   "ai.perplexity.mac",
-  // editors and IDEs
-  "com.microsoft.vscode",
-  "com.microsoft.vscodeinsiders",
-  "com.apple.dt.xcode",
-  "dev.zed.zed",
-  "com.sublimetext.4",
-  "com.sublimetext.3",
-  "com.panic.nova",
-  "com.barebones.bbedit",
-  // the user's own documents
   "com.apple.notes",
   "com.apple.textedit",
   "com.apple.iwork.pages",
   "com.apple.iwork.numbers",
   "com.apple.iwork.keynote",
 ]);
+
+/**
+ * Code editors and IDEs: typing text is free, but Return, shortcuts and
+ * function keys can run tasks, accept agent suggestions or open terminals.
+ */
+const EDITOR_BUNDLES = new Set([
+  "com.microsoft.vscode",
+  "com.microsoft.vscodeinsiders",
+  "com.todesktop.230313mzl4w4u92",
+  "com.exafunction.windsurf",
+  "com.google.antigravity",
+  "com.apple.dt.xcode",
+  "dev.zed.zed",
+  "dev.zed.zed-preview",
+  "com.sublimetext.4",
+  "com.sublimetext.3",
+  "com.panic.nova",
+  "com.barebones.bbedit",
+  "com.google.android.studio",
+]);
+const EDITOR_PREFIXES = ["com.jetbrains."];
 
 /**
  * Apps where Return (and the like) runs code: terminals, and the script
@@ -534,6 +827,16 @@ export function isFreeApp(front: AppIdentity): boolean {
   return bundle !== "" && FREE_BUNDLES.has(bundle);
 }
 
+/** A code editor or IDE, by bundle id. */
+export function isCodeEditor(front: AppIdentity): boolean {
+  const bundle = bundleOf(front);
+  return (
+    bundle !== "" &&
+    (EDITOR_BUNDLES.has(bundle) ||
+      EDITOR_PREFIXES.some((prefix) => bundle.startsWith(prefix)))
+  );
+}
+
 /** A terminal or script runner, by bundle id or name. */
 export function isRunsCodeApp(front: AppIdentity): boolean {
   const bundle = bundleOf(front);
@@ -592,18 +895,43 @@ export function isTerminalFocus(focus: FocusedElement | undefined): boolean {
 }
 
 /**
- * What Return and its kin do where keys go: "runsCode" (a terminal or
- * script runner: they run code, always held), "free" (an AI app, editor
- * or the user's document: they're free), or "other" (they can send: held).
+ * Where keys go, and so what's held:
+ * - "runsCode": a terminal or script runner (or an editor's terminal):
+ *   every keystroke, typed text and paste can run something, so all are held;
+ * - "codeEditor": typing text is free; Return, submit, shortcuts and
+ *   function keys are held;
+ * - "free": an AI app or the user's document: Return and submit are free;
+ * - "other": Return, Space, submit and ⌘⇧/⌘⌥ shortcuts can send: held.
  */
-export type KeyContext = "free" | "runsCode" | "other";
+export type KeyContext = "free" | "codeEditor" | "runsCode" | "other";
 
 export function keyContext(
   front: AppIdentity,
   focus?: FocusedElement
 ): KeyContext {
   if (isRunsCodeApp(front) || isTerminalFocus(focus)) return "runsCode";
+  if (isCodeEditor(front)) return "codeEditor";
   return isFreeApp(front) ? "free" : "other";
+}
+
+/** Menus whose items run, build or debug something in an editor or terminal. */
+const EXEC_MENUS = /^(run|debug|product|build|terminal|tasks|shell|script)$/i;
+
+/** A menu item that runs code where code runs (an editor or terminal), or that pastes into a terminal. */
+export function runsFromMenu(
+  context: KeyContext,
+  resolved: readonly string[]
+): string | null {
+  if (context !== "runsCode" && context !== "codeEditor") return null;
+  const last = resolved.at(-1) ?? "";
+  if (resolved.length > 1 && EXEC_MENUS.test((resolved[0] ?? "").trim()))
+    return resolved.join(" > ");
+  if (RUN_LABEL.test(last)) {
+    // Pasting only runs in a terminal.
+    if (/paste/i.test(last) && context !== "runsCode") return null;
+    return resolved.join(" > ");
+  }
+  return null;
 }
 
 /** Dialogs where a click lets something run (Gatekeeper's "Open", password prompts). */
@@ -618,9 +946,41 @@ export function isGuardedDialog(owner: AppIdentity): boolean {
 
 export const FINDER_BUNDLE = "com.apple.finder";
 
-/** Files a double-click in Finder runs or installs. */
+/** Files that run or install when opened. */
 const RUNNABLE_FILE =
   /\.(app|command|pkg|mpkg|sh|zsh|bash|tool|terminal|workflow|scpt|scptd|applescript|action|shortcut|dmg|jar)\/?$/i;
+
+/** Where a single click opens the item under it. */
+const LAUNCHERS = new Set(["com.apple.dock", "com.apple.spotlight"]);
+
+export function isLauncher(owner: AppIdentity): boolean {
+  return LAUNCHERS.has(bundleOf(owner));
+}
+
+/** A label or file under a click is an app, script or installer by its name. */
+export function runnableName(
+  url: string,
+  labels: readonly string[]
+): string | null {
+  const label = labels.find((text) => RUNNABLE_FILE.test(text.trim()));
+  if (label) return label.trim().slice(0, 120);
+  if (url && RUNNABLE_FILE.test(url)) {
+    const name = decodeURIComponent(
+      url.replace(/\/$/, "").split("/").pop() ?? url
+    );
+    return name.slice(0, 120);
+  }
+  return null;
+}
+
+/** In Finder, "Open" and "Open With…" open the selection, which may run it. */
+export function opensFromMenu(
+  owner: AppIdentity,
+  resolved: readonly string[]
+): boolean {
+  if (bundleOf(owner) !== FINDER_BUNDLE) return false;
+  return resolved.some((item) => /^open\b/i.test(item.trim()));
+}
 
 /**
  * A Finder double-click on this item could run something: an app, script or
@@ -633,16 +993,57 @@ export function opensRunnable(url: string, labels: readonly string[]): boolean {
   return RUNNABLE_FILE.test(url);
 }
 
-/** A link whose query and fragment are this long could carry the user's data out. */
-export const LONG_URL_TAIL = 100;
-
+/**
+ * A link that could carry the user's data out: over 200 characters, a query
+ * and fragment over 100, or one path or query part over 80 (an opaque blob).
+ */
 export function longUrlTail(raw: string): boolean {
+  if (raw.length > 200) return true;
   try {
     const url = new URL(raw);
-    return url.search.length + url.hash.length > LONG_URL_TAIL;
+    if (url.search.length + url.hash.length > 100) return true;
+    const parts = [
+      ...url.pathname.split("/"),
+      ...`${url.search.slice(1)}&${url.hash.slice(1)}`.split(/[&=]/),
+    ];
+    return parts.some((part) => part.length > 80);
   } catch {
     return true;
   }
+}
+
+/** Browsers, where a password manager's extension can show up in the page. */
+const BROWSER_BUNDLES = new Set([
+  "com.apple.safari",
+  "com.google.chrome",
+  "com.google.chrome.canary",
+  "com.brave.browser",
+  "com.microsoft.edgemac",
+  "company.thebrowser.browser",
+  "org.mozilla.firefox",
+  "com.vivaldi.vivaldi",
+  "com.operasoftware.opera",
+  "org.chromium.chromium",
+  "ai.perplexity.comet",
+  "com.kagi.kagimacos",
+  "app.zen-browser.zen",
+]);
+const PASSWORD_EXTENSION =
+  /\b(bitwarden|1password|lastpass|dashlane|keeper|proton pass)\b/i;
+
+/** A password manager's extension, in a browser: its name in what Flow would act on. */
+export function passwordExtension(
+  owner: AppIdentity,
+  labels: readonly unknown[]
+): string | null {
+  if (!BROWSER_BUNDLES.has(bundleOf(owner))) return null;
+  for (const label of labels) {
+    if (typeof label === "string") {
+      const match = PASSWORD_EXTENSION.exec(label);
+      if (match) return match[1];
+    }
+  }
+  return null;
 }
 
 /** Where the last screenshot was taken, to map its pixels to the screen. */
