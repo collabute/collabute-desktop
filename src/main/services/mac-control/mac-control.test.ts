@@ -3598,8 +3598,20 @@ describe("approvals that survive a changing scan, and labels only from buttons",
       "Approve",
       "Allow once",
       "Always allow",
+      "1. Yes",
+      "❯ 1. Yes",
+      "Allow…",
+      "OK.",
+      "Yes!",
+      "[Run]",
+      "Run⌘⏎",
     ];
-    const never = ["No, and tell Claude what to do differently", "Deny"];
+    const never = [
+      "No, and tell Claude what to do differently",
+      "Deny",
+      "Don't allow",
+      "Not now",
+    ];
     for (const label of yes) {
       expect(isPermissionLabel(label, { button: true })).toBe(true);
       expect(isPermissionLabel(label)).toBe(true);
@@ -3655,7 +3667,8 @@ describe("approvals that survive a changing scan, and labels only from buttons",
       };
       expect(await click()).toBe("NEEDS_APPROVAL");
     }
-    for (const label of never) {
+    // "Don't allow" and "Not now" are never a yes, but other rails may still hold them.
+    for (const label of never.slice(0, 2)) {
       hit = {
         ...claude,
         role: "AXButton",

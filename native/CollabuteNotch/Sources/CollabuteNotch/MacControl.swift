@@ -549,7 +549,8 @@ extension AXBridge {
     /// - Button rule (`button`: a button-role element's label, or a click
     ///   that reached one): starts with a yes word followed by the end, a
     ///   comma, a space or "(", at most 300 characters ("Yes, allow all
-    ///   edits during this session (shift+tab)", "Continue generating").
+    ///   edits during this session (shift+tab)", "Continue generating"), or
+    ///   anything the strict rule takes ("Allow…", "[Run]").
     /// - Strict rule (anything else pressable): a yes word alone or with a
     ///   qualifier ("Allow once"), or "<yes word>, <at most 4 words>", within
     ///   40 characters; or a long form within 300: "<yes word>, allow…",
@@ -564,7 +565,7 @@ extension AXBridge {
         var core = text.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: #"^[^\p{L}]{0,8}"#, with: "", options: .regularExpression)
         guard matches(core, #"^\p{L}"#) else { return false }
-        if button { return core.utf16.count <= 300 && matches(core, "^" + yes + #"(?:$|[,\s(])"#) }
+        if button, core.utf16.count <= 300, matches(core, "^" + yes + #"(?:$|[,\s(])"#) { return true }
         core = collapsed(core.replacingOccurrences(of: #"[^\p{L}\p{N}]+$"#, with: "", options: .regularExpression))
         let length = core.utf16.count
         if length <= 40, matches(core, "^" + yes + "(?: " + yesQualifier + ")?$") { return true }

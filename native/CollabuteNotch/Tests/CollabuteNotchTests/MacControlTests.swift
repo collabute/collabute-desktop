@@ -95,8 +95,9 @@ final class MacControlTests: XCTestCase {
         "Yes, allow all edits during this session (shift+tab)",
         "Yes, and don't ask again for bash commands in /Users/behrooz/Documents/collabute-desktop/some/long/path",
         "Yes, proceed", "Approve", "Allow once", "Always allow",
+        "1. Yes", "❯ 1. Yes", "Allow…", "OK.", "Yes!", "[Run]", "Run⌘⏎",
     ]
-    static let neverYes = ["No, and tell Claude what to do differently", "Deny"]
+    static let neverYes = ["No, and tell Claude what to do differently", "Deny", "Don't allow", "Not now"]
 
     func testClaudeCodesYesButtonsAreReadBySource() {
         for label in Self.claudeCodeYes {

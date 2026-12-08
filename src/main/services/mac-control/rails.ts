@@ -914,7 +914,8 @@ export type PermissionSource = {
  * only in a dialog or sheet.
  * - Button rule: starts with a yes word followed by the end, a comma, a
  *   space or "(", at most 300 characters ("Yes, allow all edits during
- *   this session (shift+tab)", "Continue generating").
+ *   this session (shift+tab)", "Continue generating"), or anything the
+ *   strict rule takes ("Allow…", "[Run]").
  * - Strict rule: a yes word alone or with a qualifier ("Allow once"), or
  *   "<yes word>, <at most 4 words>", within 40 characters; or a long form
  *   within 300: "<yes word>, allow…", "…, and don't ask again…", "…, don't
@@ -929,11 +930,12 @@ export function isPermissionLabel(
   const yes = yesWords(dialog);
   let core = text.trim().replace(/^[^\p{L}]{0,8}/u, "");
   if (!/^\p{L}/u.test(core)) return false;
-  if (button)
-    return (
-      core.length <= 300 &&
-      new RegExp(String.raw`^${yes}(?:$|[,\s(])`, "iu").test(core)
-    );
+  if (
+    button &&
+    core.length <= 300 &&
+    new RegExp(String.raw`^${yes}(?:$|[,\s(])`, "iu").test(core)
+  )
+    return true;
   core = core
     .replace(/[^\p{L}\p{N}]+$/u, "")
     .replace(/\s+/g, " ")
