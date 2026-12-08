@@ -3032,7 +3032,7 @@ describe("AI apps: prompts are free, answers to their agents aren't", () => {
         found: true,
         role: "AXButton",
         labels: [label],
-        pressLabel: label,
+        pressLabels: [label],
         app: "Conductor",
         bundleId: "com.conductor.app",
       }),
@@ -3140,7 +3140,7 @@ describe("one ask per call, permission buttons everywhere code runs, and more ap
         "Allow",
         "Trust",
       ]) {
-        hit = { labels: [label], pressLabel: label, app: appName, bundleId };
+        hit = { labels: [label], pressLabels: [label], app: appName, bundleId };
         expect(await click()).toBe(`Click "${label}" in ${appName}`);
       }
     }
@@ -3305,10 +3305,22 @@ describe("approvals that survive a changing scan, and labels only from buttons",
         })
       ).ok
     ).toBe(true);
-    // A label change keeps the same reason.
-    scan = { ok: true, prompt: true, label: "Allow" };
+    // The same prompt, read again (spacing and case aside), runs.
+    scan = {
+      ok: true,
+      prompt: true,
+      label: "Allow",
+      labels: ["Allow", "Always allow"],
+      text: "Allow Read src/app.ts?",
+    };
     await mac.control.call("mac_paste", args, { callId: "p2" });
-    scan = { ok: true, prompt: true, label: "Run" };
+    scan = {
+      ok: true,
+      prompt: true,
+      label: "Allow",
+      labels: ["always  allow", "Allow"],
+      text: "Allow Read  src/app.ts?",
+    };
     expect(
       (
         await mac.control.call("mac_paste", args, {
@@ -3347,6 +3359,181 @@ describe("approvals that survive a changing scan, and labels only from buttons",
         })
       )?.code
     ).toBe("TARGET_CHANGED");
+  });
+
+  it("binds a yes to the prompt it answered", async () => {
+    let scan: Body = {
+      ok: true,
+      prompt: true,
+      complete: true,
+      label: "Allow",
+      labels: ["Allow"],
+      text: "Allow Read src/app.ts?",
+    };
+    const mac = fakeMac({ prompt_visible: () => scan });
+    mac.setFront(conductor);
+    const args = { text: "1" };
+    expect(
+      errorOf(await mac.control.call("mac_type", args, { callId: "a1" }))?.code
+    ).toBe("NEEDS_APPROVAL");
+    // Another prompt in the same window: the yes doesn't answer it.
+    scan = { ...scan, text: "Allow Bash rm -rf ~/work?" };
+    expect(
+      errorOf(
+        await mac.control.call("mac_type", args, {
+          callId: "a1",
+          approved: true,
+        })
+      )?.code
+    ).toBe("TARGET_CHANGED");
+    // Other yes buttons: another prompt too.
+    scan = { ...scan, text: "Allow Read src/app.ts?" };
+    await mac.control.call("mac_type", args, { callId: "a2" });
+    scan = { ...scan, labels: ["Allow", "Yes, and don't ask again"] };
+    expect(
+      errorOf(
+        await mac.control.call("mac_type", args, {
+          callId: "a2",
+          approved: true,
+        })
+      )?.code
+    ).toBe("TARGET_CHANGED");
+    expect(mac.acted()).toEqual([]);
+  });
+
+  it("never lets a yes to a window too large to check cover a prompt found later", async () => {
+    let scan: Body = { ok: true, prompt: false, complete: false };
+    const mac = fakeMac({ prompt_visible: () => scan });
+    mac.setFront(conductor);
+    const args = { text: "Fix the failing login test" };
+    const first = await mac.control.call("mac_paste", args, { callId: "m1" });
+    expect(approvalOf(first)?.title).toContain("may be asking permission");
+    scan = {
+      ok: true,
+      prompt: true,
+      complete: true,
+      label: "Yes",
+      labels: ["Yes"],
+      text: "Allow Bash git push --force?",
+    };
+    const again = await mac.control.call("mac_paste", args, {
+      callId: "m1",
+      approved: true,
+    });
+    expect(errorOf(again)?.code).toBe("NEEDS_APPROVAL");
+    expect(approvalOf(again)?.title).toContain('asks permission ("Yes")');
+    expect(mac.acted()).toEqual([]);
+    // The user's yes to that prompt runs it.
+    expect(
+      (
+        await mac.control.call("mac_paste", args, {
+          callId: "m1",
+          approved: true,
+        })
+      ).ok
+    ).toBe(true);
+    expect(mac.acted()).toEqual(["paste"]);
+  });
+
+  it("holds a yes that's static text in a clickable group, by point or by ref", async () => {
+    let hit: Body = {};
+    let element: Body = {};
+    const mac = fakeMac({
+      hit: () => ({ ok: true, found: true, ...hit }),
+      describe: () => ({ ok: true, ...element }),
+    });
+    await mac.control.call("mac_screenshot", {});
+    const claude = {
+      app: "Claude",
+      bundleId: "com.anthropic.claudefordesktop",
+    };
+    // A Chromium div with a "Yes" text in it: the helper reads its words.
+    hit = {
+      ...claude,
+      role: "AXStaticText",
+      labels: ["Yes"],
+      pressLabels: ["Yes"],
+    };
+    expect(
+      approvalOf(await mac.control.call("mac_click", { x: 10, y: 10 }))?.title
+    ).toBe('Click "Yes" in Claude');
+    // Pressed by ref: the element's own words, or the hit at its middle.
+    element = {
+      ...claude,
+      role: "AXStaticText",
+      label: "",
+      value: "Yes",
+      pressLabels: ["Yes"],
+      frame: { x: 0, y: 0, width: 20, height: 20 },
+    };
+    hit = { ...claude, role: "AXStaticText", labels: [] };
+    expect(
+      errorOf(await mac.control.call("mac_click", { ref: "e1" }))?.code
+    ).toBe("NEEDS_APPROVAL");
+    element = { ...element, pressLabels: [] };
+    hit = { ...claude, role: "AXGroup", labels: ["Yes"], pressLabels: ["Yes"] };
+    expect(
+      errorOf(await mac.control.call("mac_click", { ref: "e1" }))?.code
+    ).toBe("NEEDS_APPROVAL");
+    // An editor line "// OK": the helper reads no button words from it.
+    const code = { app: "Code", bundleId: "com.microsoft.VSCode" };
+    hit = { ...code, role: "AXTextArea", labels: ["// OK"], pressLabels: [] };
+    element = {
+      ...code,
+      role: "AXTextArea",
+      label: "",
+      value: "// OK\nconst x = 1;",
+      pressLabels: [],
+      frame: { x: 0, y: 0, width: 20, height: 20 },
+    };
+    expect((await mac.control.call("mac_click", { x: 10, y: 10 })).ok).toBe(
+      true
+    );
+    expect(mac.acted()).toEqual(["screenshot", "click"]);
+  });
+
+  it("binds an approved click to the app and menu under the point", async () => {
+    let hit: Body = {};
+    const mac = fakeMac({ hit: () => ({ ok: true, found: true, ...hit }) });
+    await mac.control.call("mac_screenshot", {});
+    const args = { x: 10, y: 10 };
+    const code = { app: "Code", bundleId: "com.microsoft.VSCode" };
+    hit = { ...code, role: "AXButton", labels: ["Run"], pressLabels: ["Run"] };
+    await mac.control.call("mac_click", args, { callId: "c1" });
+    // Another app's "Run" under the same point.
+    hit = {
+      app: "Cursor",
+      bundleId: "com.todesktop.230313mzl4w4u92",
+      role: "AXButton",
+      labels: ["Run"],
+      pressLabels: ["Run"],
+    };
+    expect(
+      errorOf(
+        await mac.control.call("mac_click", args, {
+          callId: "c1",
+          approved: true,
+        })
+      )?.code
+    ).toBe("TARGET_CHANGED");
+    // Another menu's item with the same title.
+    hit = {
+      ...code,
+      role: "AXMenuItem",
+      labels: ["Run"],
+      menuPath: ["Terminal", "Run"],
+    };
+    await mac.control.call("mac_click", args, { callId: "c2" });
+    hit = { ...hit, menuPath: ["Debug", "Run"] };
+    expect(
+      errorOf(
+        await mac.control.call("mac_click", args, {
+          callId: "c2",
+          approved: true,
+        })
+      )?.code
+    ).toBe("TARGET_CHANGED");
+    expect(mac.acted()).toEqual(["screenshot"]);
   });
 
   it("shows one preview, never cut", async () => {
@@ -3398,7 +3585,7 @@ describe("approvals that survive a changing scan, and labels only from buttons",
         true
       );
     }
-    hit = { ...code, role: "AXButton", labels: ["Yes"], pressLabel: "Yes" };
+    hit = { ...code, role: "AXButton", labels: ["Yes"], pressLabels: ["Yes"] };
     expect(
       errorOf(await mac.control.call("mac_click", { x: 10, y: 10 }))?.code
     ).toBe("NEEDS_APPROVAL");

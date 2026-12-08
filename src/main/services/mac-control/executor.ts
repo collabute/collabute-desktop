@@ -248,6 +248,15 @@ const strings = (value: unknown): string[] =>
         (item): item is string => typeof item === "string" && item.trim() !== ""
       )
     : [];
+/** A prompt's yes buttons as the same set each time: normalized, unique, sorted. */
+const promptLabels = (value: unknown): string[] =>
+  [
+    ...new Set(
+      strings(value).map((label) =>
+        label.replace(/\s+/g, " ").trim().toLowerCase()
+      )
+    ),
+  ].sort();
 const sha256 = (text: string) =>
   createHash("sha256").update(text).digest("hex");
 
@@ -343,8 +352,12 @@ type Hit = {
   menuPath: string[];
   /** The text selected in it (what a drag from it carries). */
   selectedText: string;
-  /** The title of the button a click presses, never a value or static text. */
-  pressLabel: string;
+  /**
+   * The words of what a click presses (the nearest pressable element at or
+   * above it, and its static texts), never a text field's or document's
+   * contents.
+   */
+  pressLabels: string[];
 };
 type Focus = FocusedElement & {
   role: string;
@@ -831,7 +844,7 @@ export class MacControl {
       url: str(hit.url),
       menuPath: strings(hit.menuPath),
       selectedText: str(hit.selectedText),
-      pressLabel: str(hit.pressLabel),
+      pressLabels: strings(hit.pressLabels),
     };
   }
 
@@ -850,17 +863,35 @@ export class MacControl {
     if (!isAiApp(front)) return;
     const target = { place: place(front), target: { kind: "focus", ...focus } };
     const prompt = await this.op(call, "prompt_visible", { pid: front.pid });
-    // A scan that ran out of time or elements may have missed a prompt.
-    if (prompt.prompt === true || prompt.complete === false) {
+    if (prompt.prompt === true) {
+      // Bound to the prompt the user saw: its yes buttons and words, so a
+      // yes to one prompt never answers another in the same window.
       const label = str(prompt.label);
       this.gate(
         call,
-        prompt.prompt === true
-          ? `Type into ${front.app} while it asks permission${label ? ` ("${clip(label, 40)}")` : ""} ${textSize(text)}`
-          : `Type into ${front.app}, which may be asking permission (its window is too large to check) ${textSize(text)}`,
-        target,
+        `Type into ${front.app} while it asks permission${label ? ` ("${clip(label, 40)}")` : ""} ${textSize(text)}`,
+        {
+          ...target,
+          prompt: {
+            complete: prompt.complete !== false,
+            labels: promptLabels(prompt.labels),
+            text: clip(str(prompt.text).replace(/\s+/g, " ").trim(), 400),
+          },
+        },
         textPreview(text),
         "ai-app:permission-prompt"
+      );
+      return;
+    }
+    // A scan that ran out of time or elements may have missed a prompt. A
+    // yes to that never covers a prompt found later: a reason of its own.
+    if (prompt.complete === false) {
+      this.gate(
+        call,
+        `Type into ${front.app}, which may be asking permission (its window is too large to check) ${textSize(text)}`,
+        { ...target, prompt: { complete: false } },
+        textPreview(text),
+        "ai-app:maybe-prompt"
       );
       return;
     }
@@ -1180,7 +1211,7 @@ export class MacControl {
           url: "",
           menuPath: [],
           selectedText: "",
-          pressLabel: "",
+          pressLabels: [],
         };
     const labels = [
       ...strings(element ? [element.label, element.value] : []),
@@ -1211,13 +1242,13 @@ export class MacControl {
     // editors (the Claude Code panel in VS Code) and terminals.
     const permission =
       isAiApp(owner) || context === "runsCode" || context === "codeEditor"
-        ? permissionLabel(
-            element
-              ? BUTTON_ROLES.has(str(element.role))
-                ? strings([element.label])
-                : []
-              : strings([target.pressLabel])
-          )
+        ? permissionLabel([
+            ...(element && BUTTON_ROLES.has(str(element.role))
+              ? strings([element.label])
+              : []),
+            ...strings(element?.pressLabels),
+            ...target.pressLabels,
+          ])
         : null;
     const commit =
       commitLabel(labels) ??
@@ -1260,8 +1291,10 @@ export class MacControl {
         place: place(front),
         target: {
           kind: "click",
+          app: owner.bundleId || owner.app,
           role: str(element?.role) || target.role,
           labels,
+          menuPath: path,
           url: target.url,
           at: args.ref ? null : point,
         },

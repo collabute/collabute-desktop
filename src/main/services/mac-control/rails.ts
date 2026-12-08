@@ -901,9 +901,10 @@ export const PERMISSION_LABEL =
   /^[^\p{L}]{0,8}(yes|proceed|continue|ok|okay|accept|allow|approve|always allow|don['’]t ask again|full access|trust|run|execute|bypass)(?![\p{L}\p{N}_])/iu;
 
 /**
- * Elements a click presses as a button: only their own title, description
- * or label can be a yes (never a value or static text, like "// OK" in
- * code). The notch helper keeps the same list.
+ * Elements a click presses as a button: their own title, description or
+ * label can be a yes. The helper's pressLabels add the static texts of the
+ * pressable element a click lands in, never a text field's or document's
+ * contents (like "// OK" in code). The notch helper keeps the same list.
  */
 export const BUTTON_ROLES: ReadonlySet<string> = new Set([
   "AXButton",
