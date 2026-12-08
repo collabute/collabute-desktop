@@ -126,4 +126,27 @@ describe("ChatClient document references", () => {
       expect(body.parts).toHaveLength(2);
     } finally { globalThis.fetch = originalFetch; }
   });
+
+  it("preserves selection when sending with files", async () => {
+    const originalFetch = globalThis.fetch;
+    let body: { selection?: unknown; message?: string; parts?: unknown[] } = {};
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      body = JSON.parse(String(init?.body));
+      return createStreamResponse(['data: {"type":"done"}\n\n']);
+    }) as typeof fetch;
+    try {
+      const selection = { pendingId: "p-1", optionId: "opt-1" };
+      await new ChatClient({ baseUrl: "https://example.test", token: "token" }).sendMessageWithFiles(
+        { message: "Apply this", selection, retrieval: {} as never },
+        [{ type: "file", filename: "doc.pdf", mediaType: "application/pdf", url: "data:application/pdf;base64,AA==" }],
+        () => {},
+        new AbortController().signal,
+      );
+      expect(body.selection).toEqual(selection);
+      expect(body.message).toBe("Apply this");
+      expect(body.parts).toHaveLength(2);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });
