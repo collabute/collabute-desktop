@@ -3590,6 +3590,104 @@ describe("approvals that survive a changing scan, and labels only from buttons",
     expect(mac.acted()).toEqual(["type"]);
   });
 
+  it("reads Claude Code's yes buttons by source, the same as the helper", async () => {
+    const yes = [
+      "Yes, allow all edits during this session (shift+tab)",
+      "Yes, and don't ask again for bash commands in /Users/behrooz/Documents/collabute-desktop/some/long/path",
+      "Yes, proceed",
+      "Approve",
+      "Allow once",
+      "Always allow",
+    ];
+    const never = ["No, and tell Claude what to do differently", "Deny"];
+    for (const label of yes) {
+      expect(isPermissionLabel(label, { button: true })).toBe(true);
+      expect(isPermissionLabel(label)).toBe(true);
+    }
+    for (const label of never) {
+      expect(isPermissionLabel(label, { button: true })).toBe(false);
+      expect(isPermissionLabel(label)).toBe(false);
+    }
+    for (const label of ["Continue generating", "Run tests on CI"]) {
+      expect(isPermissionLabel(label, { button: true })).toBe(true);
+      expect(isPermissionLabel(label)).toBe(false);
+    }
+    for (const label of ["Okra", "Yesterday", "Running", "Trustée"]) {
+      expect(isPermissionLabel(label, { button: true })).toBe(false);
+    }
+    expect(isPermissionLabel(`Yes ${"a".repeat(300)}`, { button: true })).toBe(
+      false
+    );
+    // "Open" only in a dialog or sheet.
+    expect(isPermissionLabel("Open", { button: true })).toBe(false);
+    expect(isPermissionLabel("Open")).toBe(false);
+    expect(isPermissionLabel("Open", { button: true, dialog: true })).toBe(
+      true
+    );
+    expect(isPermissionLabel("Open", { dialog: true })).toBe(true);
+
+    // Clicked in Claude: as a button and as a clickable group.
+    let hit: Body = {};
+    const mac = fakeMac({ hit: () => ({ ok: true, found: true, ...hit }) });
+    await mac.control.call("mac_screenshot", {});
+    const claude = {
+      app: "Claude",
+      bundleId: "com.anthropic.claudefordesktop",
+    };
+    const click = async () =>
+      errorOf(await mac.control.call("mac_click", { x: 10, y: 10 }))?.code ??
+      "ran";
+    for (const label of yes) {
+      hit = {
+        ...claude,
+        role: "AXButton",
+        labels: [label],
+        pressLabels: [label],
+        pressButton: true,
+      };
+      expect(await click()).toBe("NEEDS_APPROVAL");
+      hit = {
+        ...claude,
+        role: "AXStaticText",
+        labels: [label],
+        pressLabels: [label],
+        pressButton: false,
+      };
+      expect(await click()).toBe("NEEDS_APPROVAL");
+    }
+    for (const label of never) {
+      hit = {
+        ...claude,
+        role: "AXButton",
+        labels: [label],
+        pressLabels: [label],
+        pressButton: true,
+      };
+      expect(await click()).toBe("ran");
+    }
+    hit = {
+      ...claude,
+      role: "AXButton",
+      labels: ["Continue generating"],
+      pressLabels: ["Continue generating"],
+      pressButton: true,
+    };
+    expect(await click()).toBe("NEEDS_APPROVAL");
+    // ("Run tests on CI" is held anyway, as a commit word.)
+    for (const role of ["AXLink", "AXGroup"]) {
+      for (const label of ["Continue generating"]) {
+        hit = {
+          ...claude,
+          role,
+          labels: [label],
+          pressLabels: [label],
+          pressButton: false,
+        };
+        expect(await click()).toBe("ran");
+      }
+    }
+  });
+
   it("matches only short yes labels, the same as the helper", () => {
     for (const label of [
       "Yes",

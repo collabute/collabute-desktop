@@ -197,7 +197,7 @@ final class AXBridge {
             guard let element = element(request) else {
                 return fail("UNKNOWN_REF", "No element \(request.ref ?? "") in the last read. Read the app again.")
             }
-            if request.op == "describe" { return ["ok": true, "pressLabels": pressLabels(element)].merging(describe(element)) { a, _ in a } }
+            if request.op == "describe" { return ["ok": true].merging(pressInfo(element)) { a, _ in a }.merging(describe(element)) { a, _ in a } }
             if let stop = stale(request) { return stop }
             if request.op == "press" { return press(element, fallbackClick: request.bool("fallbackClick")) }
             return setValue(element, request.value ?? "")

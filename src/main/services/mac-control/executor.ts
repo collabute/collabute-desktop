@@ -27,6 +27,7 @@ import {
   opensRunnable,
   passwordExtension,
   permissionLabel,
+  YES_BUTTON_ROLES,
   PREVIEW_MAX,
   runLabel,
   runnableName,
@@ -365,6 +366,10 @@ type Hit = {
    * contents.
    */
   pressLabels: string[];
+  /** The press walk reached a button-role element: its words are a button's. */
+  pressButton: boolean;
+  /** It's in a dialog or sheet. */
+  pressInDialog: boolean;
   /** The app process the element belongs to. */
   pid: number | null;
 };
@@ -854,6 +859,8 @@ export class MacControl {
       menuPath: strings(hit.menuPath),
       selectedText: str(hit.selectedText),
       pressLabels: strings(hit.pressLabels),
+      pressButton: hit.pressButton === true,
+      pressInDialog: hit.pressInDialog === true,
       pid: num(hit.pid),
     };
   }
@@ -1221,6 +1228,8 @@ export class MacControl {
           menuPath: [],
           selectedText: "",
           pressLabels: [],
+          pressButton: false,
+          pressInDialog: false,
           pid: null,
         };
     const labels = [
@@ -1257,9 +1266,22 @@ export class MacControl {
       ...strings(element?.pressLabels),
       ...target.pressLabels,
     ];
+    // A button's words (its label, or a click that reached one) are read
+    // under the button rule; a clickable group's or link's under the strict one.
+    const dialog = element?.pressInDialog === true || target.pressInDialog;
+    const buttonWords = [
+      ...(element && YES_BUTTON_ROLES.has(str(element.role))
+        ? strings([element.label])
+        : []),
+      ...(element?.pressButton === true ? strings(element.pressLabels) : []),
+      ...(target.pressButton || YES_BUTTON_ROLES.has(target.role)
+        ? target.pressLabels
+        : []),
+    ];
     const permission =
       isAiApp(owner) || context === "runsCode" || context === "codeEditor"
-        ? permissionLabel(pressLabels)
+        ? (permissionLabel(buttonWords, { button: true, dialog }) ??
+          permissionLabel(pressLabels, { dialog }))
         : null;
     // A yes is bound to the prompt it answers: a replacement prompt under
     // the same button is another click.

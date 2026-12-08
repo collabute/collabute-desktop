@@ -90,6 +90,39 @@ final class MacControlTests: XCTestCase {
         }
     }
 
+    /// The same lists as "reads Claude Code's yes buttons by source" in mac-control.test.ts.
+    static let claudeCodeYes = [
+        "Yes, allow all edits during this session (shift+tab)",
+        "Yes, and don't ask again for bash commands in /Users/behrooz/Documents/collabute-desktop/some/long/path",
+        "Yes, proceed", "Approve", "Allow once", "Always allow",
+    ]
+    static let neverYes = ["No, and tell Claude what to do differently", "Deny"]
+
+    func testClaudeCodesYesButtonsAreReadBySource() {
+        for label in Self.claudeCodeYes {
+            XCTAssertTrue(AXBridge.isPermissionLabel(label, button: true), label)
+            XCTAssertTrue(AXBridge.isPermissionLabel(label), label)
+        }
+        for label in Self.neverYes {
+            XCTAssertFalse(AXBridge.isPermissionLabel(label, button: true), label)
+            XCTAssertFalse(AXBridge.isPermissionLabel(label), label)
+        }
+        // A button that starts with a yes word is a yes; a link or group isn't.
+        for label in ["Continue generating", "Run tests on CI"] {
+            XCTAssertTrue(AXBridge.isPermissionLabel(label, button: true), label)
+            XCTAssertFalse(AXBridge.isPermissionLabel(label), label)
+        }
+        for label in ["Okra", "Yesterday", "Running", "Trustée"] {
+            XCTAssertFalse(AXBridge.isPermissionLabel(label, button: true), label)
+        }
+        XCTAssertFalse(AXBridge.isPermissionLabel("Yes " + String(repeating: "a", count: 300), button: true))
+        // "Open" only in a dialog or sheet.
+        XCTAssertFalse(AXBridge.isPermissionLabel("Open", button: true))
+        XCTAssertFalse(AXBridge.isPermissionLabel("Open"))
+        XCTAssertTrue(AXBridge.isPermissionLabel("Open", button: true, dialog: true))
+        XCTAssertTrue(AXBridge.isPermissionLabel("Open", dialog: true))
+    }
+
     /// The same lists as "matches only short yes labels" in mac-control.test.ts.
     func testOnlyShortLabelsSayYes() {
         for label in [
@@ -252,6 +285,10 @@ private final class FakeTree {
     }
 }
 
+private enum PromptScanTestsLabels {
+    static let yes = MacControlTests.claudeCodeYes
+}
+
 final class PromptScanTests: XCTestCase {
     private let window = CGRect(x: 0, y: 0, width: 1000, height: 1000)
 
@@ -386,6 +423,45 @@ final class PromptScanTests: XCTestCase {
         XCTAssertEqual(Set(AXBridge.visibleChildren(ordered.count, clip: clip) { ordered[$0] }), Set([0, 1] + Array(89..<100)))
     }
 
+    func testClaudeCodesButtonsAndClickableGroupsAreFoundByTheScan() {
+        for role in ["AXButton", "AXGroup"] {
+            for label in PromptScanTestsLabels.yes {
+                let (tree, _, content) = chatWindow(rows: 20)
+                let prompt = tree.add("AXGroup", CGRect(x: 0, y: 600, width: 1000, height: 100), under: content)
+                tree.add(role, CGRect(x: 0, y: 650, width: 600, height: 30), label: label, under: prompt, canPress: true)
+                XCTAssertTrue(scan(tree).prompt, "\(role) \(label)")
+            }
+        }
+        for (role, label, prompt) in [
+            ("AXButton", "Continue generating", true), ("AXLink", "Continue generating", false),
+            ("AXGroup", "Run tests on CI", false), ("AXButton", "No, and tell Claude what to do differently", false),
+        ] {
+            let (tree, _, content) = chatWindow(rows: 20)
+            tree.add(role, CGRect(x: 0, y: 650, width: 600, height: 30), label: label, under: content, canPress: true)
+            XCTAssertEqual(scan(tree).prompt, prompt, "\(role) \(label)")
+        }
+    }
+
+    func testWindowsThatCantBeReadLeaveTheScanIncomplete() {
+        var infos: [Int: AXBridge.WindowInfo<Int>] = [1: .init(subrole: "AXStandardWindow"), 2: .init(subrole: "AXFloatingWindow")]
+        var sorted = AXBridge.sortWindows([1, 2]) { infos[$0]! }
+        XCTAssertNil(sorted.dialog)
+        XCTAssertEqual(sorted.panels, [2])
+        XCTAssertFalse(sorted.failed)
+        infos[1] = .init(failed: true)
+        sorted = AXBridge.sortWindows([1, 2]) { infos[$0]! }
+        XCTAssertTrue(sorted.failed)
+        infos[2] = .init(subrole: "AXDialog", title: "Allow access?")
+        XCTAssertEqual(AXBridge.sortWindows([1, 2]) { infos[$0]! }.dialog?.1, "Allow access?")
+        infos[2] = .init(subrole: "AXStandardWindow", sheets: [7])
+        XCTAssertEqual(AXBridge.sortWindows([1, 2]) { infos[$0]! }.dialog?.0, 7)
+        // The focused window: never a guess when its read failed.
+        XCTAssertTrue(AXBridge.focusedWindow(.cannotComplete, nil as Int?, first: 1) == (nil, true))
+        XCTAssertTrue(AXBridge.focusedWindow(.failure, nil as Int?, first: 1) == (nil, true))
+        XCTAssertTrue(AXBridge.focusedWindow(.noValue, nil as Int?, first: 1) == (1, false))
+        XCTAssertTrue(AXBridge.focusedWindow(.success, 2, first: 1) == (2, false))
+    }
+
     func testAFailedReadLeavesTheScanIncomplete() {
         let (tree, _, content) = chatWindow(rows: 20)
         tree.failing = [content]
@@ -423,6 +499,19 @@ final class PromptScanTests: XCTestCase {
         let icon = tree.add("AXImage", under: span)
         XCTAssertTrue(AXBridge.pressLabels(icon, read: tree.read).contains("Allow"))
         XCTAssertTrue(AXBridge.pressLabels(span, read: tree.read).contains("Allow"))
+    }
+
+    func testAWalkKnowsWhenItReachedAButton() {
+        let tree = FakeTree()
+        let root = tree.add("AXWindow")
+        let button = tree.add("AXButton", label: "Continue generating", under: root)
+        let text = tree.add("AXStaticText", value: "Continue generating", under: button)
+        XCTAssertTrue(AXBridge.pressWalk(text, read: tree.read).button)
+        let link = tree.add("AXLink", label: "Continue generating", under: root)
+        XCTAssertFalse(AXBridge.pressWalk(link, read: tree.read).button)
+        let group = tree.add("AXGroup", under: root, canPress: true)
+        let yes = tree.add("AXStaticText", value: "Yes", under: group)
+        XCTAssertFalse(AXBridge.pressWalk(yes, read: tree.read).button)
     }
 
     func testAButtonInsideATextFieldOrComboBoxStillCounts() {

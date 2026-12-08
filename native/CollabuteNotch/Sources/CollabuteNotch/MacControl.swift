@@ -60,7 +60,7 @@ extension AXBridge {
         info["found"] = true
         info["labels"] = found.labels
         info["unlabelledPress"] = found.unlabelledPress
-        info["pressLabels"] = pressLabels(element)
+        info.merge(pressInfo(element)) { _, new in new }
         if let url = fileURL(element) { info["url"] = url }
         return info
     }
@@ -95,24 +95,74 @@ extension AXBridge {
         guard let all = Self.windowList(status, list) else { return answer(PromptScan(complete: false)) }
         let windows = Array(all.prefix(8))
         let read: (AXUIElement) -> NodeInfo<AXUIElement> = { node in self.nodeInfo(node) }
-        var panels: [AXUIElement] = []
-        for window in windows {
-            let subrole = string(window, kAXSubroleAttribute) ?? ""
-            if ["AXDialog", "AXSystemDialog"].contains(subrole) {
-                return answer(Self.promptIn(window, title: string(window, kAXTitleAttribute) ?? "a dialog", read: read))
-            }
-            for child in (attribute(window, kAXChildrenAttribute) as? [AXUIElement]) ?? [] where string(child, kAXRoleAttribute) == "AXSheet" {
-                return answer(Self.promptIn(child, title: "a sheet", read: read))
-            }
-            if Self.panelSubroles.contains(subrole) { panels.append(window) }
+        let sorted = Self.sortWindows(windows) { window in self.windowInfo(window) }
+        if let (dialog, title) = sorted.dialog {
+            return answer(Self.promptIn(dialog, title: title, dialog: true, read: read))
         }
-        var roots = panels
-        if let focused = attribute(root, kAXFocusedWindowAttribute).map({ $0 as! AXUIElement }) ?? windows.first,
-           !roots.contains(where: { CFEqual($0, focused) }) {
-            roots.append(focused)
-        }
+        var focusedValue: AnyObject?
+        let focusedStatus = AXUIElementCopyAttributeValue(root, kAXFocusedWindowAttribute as CFString, &focusedValue)
+        let focused = Self.focusedWindow(focusedStatus, focusedValue.map { $0 as! AXUIElement }, first: windows.first)
+        var roots = sorted.panels
+        if let window = focused.window, !roots.contains(where: { CFEqual($0, window) }) { roots.append(window) }
         var budget = ScanBudget(nodes: 1_500, seconds: 0.4)
-        return answer(Self.scanForPrompt(roots, read: read, budget: &budget) { self.cancelled.contains(token) })
+        var scan = Self.scanForPrompt(roots, read: read, budget: &budget) { self.cancelled.contains(token) }
+        // A window that couldn't be read may hold a prompt.
+        if sorted.failed || focused.failed { scan.complete = false }
+        return answer(scan)
+    }
+
+    /// What sorting an app's windows reads of each.
+    struct WindowInfo<Node> {
+        var subrole = ""
+        var title = ""
+        var sheets: [Node] = []
+        /// Its subrole or children couldn't be read (an error or a timeout).
+        var failed = false
+    }
+
+    /// An app's windows sorted for a prompt scan: the first dialog or sheet
+    /// (a prompt, with its title), the panels and floating windows to scan,
+    /// and whether any window couldn't be read.
+    static func sortWindows<Node>(_ windows: [Node], read: (Node) -> WindowInfo<Node>) -> (dialog: (Node, String)?, panels: [Node], failed: Bool) {
+        var panels: [Node] = []
+        var failed = false
+        for window in windows {
+            let info = read(window)
+            if info.failed { failed = true }
+            if ["AXDialog", "AXSystemDialog"].contains(info.subrole) { return ((window, info.title.isEmpty ? "a dialog" : info.title), panels, failed) }
+            if let sheet = info.sheets.first { return ((sheet, "a sheet"), panels, failed) }
+            if panelSubroles.contains(info.subrole) { panels.append(window) }
+        }
+        return (nil, panels, failed)
+    }
+
+    /// The window to scan: the focused one, or the first window only when
+    /// the app says none is focused. Never a guess when the read failed.
+    static func focusedWindow<Node>(_ status: AXError, _ focused: Node?, first: Node?) -> (window: Node?, failed: Bool) {
+        if status == .success { return focused.map { ($0, false) } ?? (nil, true) }
+        if readFailed(status) { return (nil, true) }
+        return (first, false)
+    }
+
+    /// One window as `sortWindows` reads it.
+    func windowInfo(_ window: AXUIElement) -> WindowInfo<AXUIElement> {
+        var info = WindowInfo<AXUIElement>()
+        var value: AnyObject?
+        var status = AXUIElementCopyAttributeValue(window, kAXSubroleAttribute as CFString, &value)
+        if Self.readFailed(status) { info.failed = true }
+        info.subrole = Self.text(value) ?? ""
+        value = nil
+        AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &value)
+        info.title = Self.text(value) ?? ""
+        value = nil
+        status = AXUIElementCopyAttributeValue(window, kAXChildrenAttribute as CFString, &value)
+        if Self.readFailed(status) { info.failed = true }
+        for child in (value as? [AXUIElement]) ?? [] {
+            var role: AnyObject?
+            if Self.readFailed(AXUIElementCopyAttributeValue(child, kAXRoleAttribute as CFString, &role)) { info.failed = true }
+            if Self.text(role) == "AXSheet" { info.sheets.append(child) }
+        }
+        return info
     }
 
     /// The app's windows, or nil when the list couldn't be read (an error or
@@ -200,7 +250,8 @@ extension AXBridge {
                 continue
             }
             if rect != nil, buttonRoles.contains(info.role) || info.canPress {
-                let yes = yesWords(node, info, read: tracked, spend: spend).filter(isPermissionLabel)
+                let button = yesButtonRoles.contains(info.role)
+                let yes = yesWords(node, info, read: tracked, spend: spend).filter { isPermissionLabel($0, button: button) }
                 if !yes.isEmpty {
                     scan.prompt = true
                     if scan.label.isEmpty { scan.label = yes[0] }
@@ -228,7 +279,7 @@ extension AXBridge {
         }
         var texts: [String] = []
         for context in contexts.prefix(3) {
-            let found = promptIn(context, title: "", read: tracked)
+            let found = promptIn(context, title: "", dialog: false, read: tracked)
             scan.labels += found.labels
             if !found.text.isEmpty { texts.append(found.text) }
         }
@@ -308,8 +359,8 @@ extension AXBridge {
     }
 
     /// A dialog's, sheet's or prompt group's yes buttons and words, read
-    /// from at most 60 elements.
-    static func promptIn<Node>(_ container: Node, title: String, read: (Node) -> NodeInfo<Node>) -> PromptScan {
+    /// from at most 60 elements. In a dialog or sheet "Open" is a yes too.
+    static func promptIn<Node>(_ container: Node, title: String, dialog: Bool, read: (Node) -> NodeInfo<Node>) -> PromptScan {
         var scan = PromptScan(prompt: !title.isEmpty, complete: true, label: title)
         var words: [String] = title.isEmpty ? [] : [title]
         var queue: [Node] = [container]
@@ -320,12 +371,12 @@ extension AXBridge {
             let info = read(node)
             if info.hidden { continue }
             if buttonRoles.contains(info.role) {
-                if isPermissionLabel(info.label) { scan.labels.append(info.label) }
+                if isPermissionLabel(info.label, button: yesButtonRoles.contains(info.role), dialog: dialog) { scan.labels.append(info.label) }
                 continue
             }
             // Never a text field's or document's contents.
             if textRoles.contains(info.role) { continue }
-            if info.canPress, isPermissionLabel(info.label) { scan.labels.append(info.label) }
+            if info.canPress, isPermissionLabel(info.label, dialog: dialog) { scan.labels.append(info.label) }
             if info.role == "AXStaticText", let value = info.value { words.append(value) }
             else if !info.label.isEmpty, info.role != "AXWindow" { words.append(info.label) }
             queue += info.children
@@ -429,6 +480,12 @@ extension AXBridge {
     /// line "// OK" in a clickable line) never count; a button inside a text
     /// field or combo box does. No words if nothing on the way is pressable.
     static func pressLabels<Node>(_ element: Node, read: (Node) -> NodeInfo<Node>) -> [String] {
+        pressWalk(element, read: read).labels
+    }
+
+    /// `pressLabels`, and whether the walk reached a button-role element:
+    /// then its words are read under the button rule (`isPermissionLabel`).
+    static func pressWalk<Node>(_ element: Node, read: (Node) -> NodeInfo<Node>) -> (labels: [String], button: Bool) {
         var words: [String] = []
         var pressable = false
         var current: Node? = element
@@ -442,7 +499,7 @@ extension AXBridge {
                 words = []
                 pressable = false
             } else if buttonRoles.contains(info.role) {
-                return unique(words + yesWords(node, info, read: read))
+                return (unique(words + yesWords(node, info, read: read)), yesButtonRoles.contains(info.role))
             } else if info.canPress, !pressable {
                 pressable = true
                 words += yesWords(node, info, read: read)
@@ -452,38 +509,69 @@ extension AXBridge {
             }
             current = info.parent
         }
-        return pressable ? unique(words) : []
+        return (pressable ? unique(words) : [], false)
     }
 
-    /// `pressLabels` on the live element.
-    func pressLabels(_ element: AXUIElement) -> [String] {
-        Self.pressLabels(element) { nodeInfo($0) }
+    /// The press walk on the live element, for hit and describe: its words,
+    /// whether they're a button's, and whether it's in a dialog or sheet.
+    func pressInfo(_ element: AXUIElement) -> [String: Any] {
+        let walk = Self.pressWalk(element) { nodeInfo($0) }
+        return ["pressLabels": walk.labels, "pressButton": walk.button, "pressInDialog": inDialog(element)]
     }
 
-    static let yesWord = #"(?:yes|proceed|continue|ok|okay|accept|allow|approve|always allow|always approve|allow always|don['’]t ask again|full access|trust|run|execute|bypass)"#
+    /// Whether an element is in a dialog window or a sheet.
+    func inDialog(_ element: AXUIElement) -> Bool {
+        if let window = attribute(element, kAXWindowAttribute), ["AXDialog", "AXSystemDialog"].contains(string(window as! AXUIElement, kAXSubroleAttribute) ?? "") {
+            return true
+        }
+        var current: AXUIElement? = element
+        for _ in 0..<40 {
+            guard let node = current else { break }
+            let role = string(node, kAXRoleAttribute) ?? ""
+            if role == "AXSheet" { return true }
+            if role == "AXWindow" || role == "AXApplication" { break }
+            current = attribute(node, kAXParentAttribute).map { $0 as! AXUIElement }
+        }
+        return false
+    }
+
+    /// Button roles whose labels are read under the button rule. Keep in
+    /// step with YES_BUTTON_ROLES in rails.ts.
+    static let yesButtonRoles: Set<String> = ["AXButton", "AXMenuItem", "AXRadioButton", "AXCheckBox", "AXPopUpButton", "AXMenuButton"]
+
+    static let yesWordList = #"yes|proceed|continue|ok|okay|accept|allow|approve|always allow|always approve|allow always|don['’]t ask again|full access|trust|run|execute|bypass"#
     static let yesQualifier = #"(?:once|always|anyway|all|everything|permissions|access|for (?:this|the) (?:session|chat|conversation|project|workspace|folder)|this (?:time|session|chat|conversation|project|workspace|folder|command|tool))"#
+    static let yesLongForm = #", (?:allow|and don['’]t ask again|don['’]t ask again|always|for this session|proceed)(?![\p{L}\p{N}_])"#
 
-    /// A yes to a permission prompt: a short label, never the start of a
-    /// longer text. After leading numbers, bullets and symbols ("1. Yes",
-    /// "❯ Yes", "[Run]"): a yes word alone or with a qualifier ("Allow
-    /// once", "Bypass permissions"), at most 40 characters; or "<yes word>,
-    /// <at most 4 words>" within 40 characters ("Yes, proceed"); or "<yes
-    /// word>, and don't ask again…" within 80. Keep in step with
-    /// isPermissionLabel in rails.ts.
-    static func isPermissionLabel(_ text: String) -> Bool {
+    /// A yes to a permission prompt. Leading numbers, bullets and symbols
+    /// ("1. Yes", "❯ Yes", "[Run]") are trimmed first. "Open" is a yes only
+    /// in a dialog or sheet.
+    /// - Button rule (`button`: a button-role element's label, or a click
+    ///   that reached one): starts with a yes word followed by the end, a
+    ///   comma, a space or "(", at most 300 characters ("Yes, allow all
+    ///   edits during this session (shift+tab)", "Continue generating").
+    /// - Strict rule (anything else pressable): a yes word alone or with a
+    ///   qualifier ("Allow once"), or "<yes word>, <at most 4 words>", within
+    ///   40 characters; or a long form within 300: "<yes word>, allow…",
+    ///   "…, and don't ask again…", "…, don't ask again…", "…, always…",
+    ///   "…, for this session…", "…, proceed…".
+    /// Keep in step with isPermissionLabel in rails.ts.
+    static func isPermissionLabel(_ text: String, button: Bool = false, dialog: Bool = false) -> Bool {
         func matches(_ text: String, _ pattern: String) -> Bool {
             text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
         }
+        let yes = "(?:" + (dialog ? "open|" : "") + yesWordList + ")"
         var core = text.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: #"^[^\p{L}]{0,8}"#, with: "", options: .regularExpression)
         guard matches(core, #"^\p{L}"#) else { return false }
+        if button { return core.utf16.count <= 300 && matches(core, "^" + yes + #"(?:$|[,\s(])"#) }
         core = collapsed(core.replacingOccurrences(of: #"[^\p{L}\p{N}]+$"#, with: "", options: .regularExpression))
         let length = core.utf16.count
-        if length <= 40, matches(core, "^" + yesWord + "(?: " + yesQualifier + ")?$") { return true }
-        guard matches(core, "^" + yesWord + ", \\S"), let comma = core.firstIndex(of: ",") else { return false }
+        if length <= 40, matches(core, "^" + yes + "(?: " + yesQualifier + ")?$") { return true }
+        guard matches(core, "^" + yes + ", \\S"), let comma = core.firstIndex(of: ",") else { return false }
         let rest = core[core.index(after: comma)...].split(separator: " ")
         if length <= 40, rest.count <= 4 { return true }
-        return length <= 80 && matches(core, "^" + yesWord + #", and don['’]t ask again(?![\p{L}\p{N}_])"#)
+        return length <= 300 && matches(core, "^" + yes + yesLongForm)
     }
 
     /// A scan's limit: so many elements, or so long, whichever comes first.

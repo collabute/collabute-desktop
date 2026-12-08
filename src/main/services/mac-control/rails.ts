@@ -891,40 +891,67 @@ export function isAiApp(front: AppIdentity): boolean {
   return AI_BUNDLES.has(bundleOf(front));
 }
 
-const YES_WORD = String.raw`(?:yes|proceed|continue|ok|okay|accept|allow|approve|always allow|always approve|allow always|don['’]t ask again|full access|trust|run|execute|bypass)`;
+const YES_WORDS = String.raw`yes|proceed|continue|ok|okay|accept|allow|approve|always allow|always approve|allow always|don['’]t ask again|full access|trust|run|execute|bypass`;
 const YES_QUALIFIER = String.raw`(?:once|always|anyway|all|everything|permissions|access|for (?:this|the) (?:session|chat|conversation|project|workspace|folder)|this (?:time|session|chat|conversation|project|workspace|folder|command|tool))`;
-const YES_WHOLE = new RegExp(`^${YES_WORD}(?: ${YES_QUALIFIER})?$`, "iu");
-const YES_COMMA = new RegExp(String.raw`^${YES_WORD}, \S`, "iu");
-const YES_DONT_ASK = new RegExp(
-  String.raw`^${YES_WORD}, and don['’]t ask again(?![\p{L}\p{N}_])`,
-  "iu"
-);
+const YES_LONG_FORM = String.raw`, (?:allow|and don['’]t ask again|don['’]t ask again|always|for this session|proceed)(?![\p{L}\p{N}_])`;
+/** The yes words, and "Open" too in a dialog or sheet. */
+const yesWords = (dialog: boolean) =>
+  `(?:${dialog ? "open|" : ""}${YES_WORDS})`;
+
+export type PermissionSource = {
+  /**
+   * A button-role element's label, or a click that reached one: the button
+   * rule. Otherwise (a clickable group or link) the strict rule.
+   */
+  button?: boolean;
+  /** In a dialog or sheet, where "Open" is a yes too. */
+  dialog?: boolean;
+};
 
 /**
- * A button that says yes to an agent's permission prompt: a short label,
- * never the start of a longer text. After leading numbers, bullets and
- * symbols ("1. Yes", "❯ Yes", "[Run]"): a yes word alone or with a
- * qualifier ("Allow once", "Bypass permissions"), at most 40 characters;
- * or "<yes word>, <at most 4 words>" within 40 characters ("Yes,
- * proceed"); or "<yes word>, and don't ask again…" within 80. In AI apps,
- * editors and terminals these are the user's to press. The notch helper's
- * isPermissionLabel is the same.
+ * A yes to an agent's permission prompt. Leading numbers, bullets and
+ * symbols ("1. Yes", "❯ Yes", "[Run]") are trimmed first. "Open" is a yes
+ * only in a dialog or sheet.
+ * - Button rule: starts with a yes word followed by the end, a comma, a
+ *   space or "(", at most 300 characters ("Yes, allow all edits during
+ *   this session (shift+tab)", "Continue generating").
+ * - Strict rule: a yes word alone or with a qualifier ("Allow once"), or
+ *   "<yes word>, <at most 4 words>", within 40 characters; or a long form
+ *   within 300: "<yes word>, allow…", "…, and don't ask again…", "…, don't
+ *   ask again…", "…, always…", "…, for this session…", "…, proceed…".
+ * In AI apps, editors and terminals these are the user's to press. The
+ * notch helper's isPermissionLabel is the same.
  */
-export function isPermissionLabel(text: string): boolean {
+export function isPermissionLabel(
+  text: string,
+  { button = false, dialog = false }: PermissionSource = {}
+): boolean {
+  const yes = yesWords(dialog);
   let core = text.trim().replace(/^[^\p{L}]{0,8}/u, "");
   if (!/^\p{L}/u.test(core)) return false;
+  if (button)
+    return (
+      core.length <= 300 &&
+      new RegExp(String.raw`^${yes}(?:$|[,\s(])`, "iu").test(core)
+    );
   core = core
     .replace(/[^\p{L}\p{N}]+$/u, "")
     .replace(/\s+/g, " ")
     .trim();
-  if (core.length <= 40 && YES_WHOLE.test(core)) return true;
-  if (!YES_COMMA.test(core)) return false;
+  if (
+    core.length <= 40 &&
+    new RegExp(`^${yes}(?: ${YES_QUALIFIER})?$`, "iu").test(core)
+  )
+    return true;
+  if (!new RegExp(String.raw`^${yes}, \S`, "iu").test(core)) return false;
   const rest = core
     .slice(core.indexOf(",") + 1)
     .trim()
     .split(" ");
   if (core.length <= 40 && rest.length <= 4) return true;
-  return core.length <= 80 && YES_DONT_ASK.test(core);
+  return (
+    core.length <= 300 && new RegExp(`^${yes}${YES_LONG_FORM}`, "iu").test(core)
+  );
 }
 
 /**
@@ -943,9 +970,25 @@ export const BUTTON_ROLES: ReadonlySet<string> = new Set([
   "AXLink",
 ]);
 
-export function permissionLabel(labels: readonly unknown[]): string | null {
+/**
+ * Button roles whose labels are read under the button rule. The notch
+ * helper keeps the same list.
+ */
+export const YES_BUTTON_ROLES: ReadonlySet<string> = new Set([
+  "AXButton",
+  "AXMenuItem",
+  "AXRadioButton",
+  "AXCheckBox",
+  "AXPopUpButton",
+  "AXMenuButton",
+]);
+
+export function permissionLabel(
+  labels: readonly unknown[],
+  source: PermissionSource = {}
+): string | null {
   for (const label of labels) {
-    if (typeof label === "string" && isPermissionLabel(label))
+    if (typeof label === "string" && isPermissionLabel(label, source))
       return label.trim().slice(0, 120);
   }
   return null;
