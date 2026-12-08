@@ -1,3 +1,4 @@
+import { LineStarts } from "@shared/line-starts";
 import {
   FLOW_LIVE_INPUT_RATE,
   FLOW_LIVE_OUTPUT_RATE,
@@ -119,6 +120,8 @@ export class FlowLiveSession {
   private idleTimer = 0;
   /** When the model last heard the user stop talking, for the timing lines. */
   private speechStoppedAt = 0;
+  /** When the line the user is saying started: approvals only count lines after a question. */
+  private readonly lineStarts = new LineStarts();
   /** This turn's first words (often a filler like "let me check") are logged. */
   private firstWordsLogged = false;
   /** Time Flow's agent took this turn, and when its answer went to the model. */
@@ -368,6 +371,8 @@ export class FlowLiveSession {
 
   /** The user talked over Flow: it goes quiet now and the model hears them. */
   private bargeIn(): void {
+    // The line that cut in starts now (its first words are in the pre-roll).
+    this.lineStarts.began(Date.now());
     this.bargeInDetector.reset();
     this.droppedResponse = this.currentResponse;
     this.player.stop();
@@ -423,6 +428,7 @@ export class FlowLiveSession {
       case "speech-started": {
         // The model heard the user start; with headphones that's the barge-in.
         if (this.player.isPlaying) this.bargeIn();
+        this.lineStarts.began(Date.now());
         this.heardUser = true;
         this.lastActivityAt = Date.now();
         return;
@@ -434,7 +440,12 @@ export class FlowLiveSession {
         this.lastActivityAt = Date.now();
         this.userText = joinWords(this.userText, text);
         this.debug(`heard: ${text}`);
-        this.options.onEvent({ type: "listening", transcript: this.userText });
+        this.options.onEvent({
+          type: "listening",
+          transcript: this.userText,
+          line: text,
+          startedAt: this.lineStarts.finished(Date.now()),
+        });
         return;
       }
       case "response-created": {

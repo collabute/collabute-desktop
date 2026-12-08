@@ -19,17 +19,20 @@ import {
 } from "./keys";
 import {
   commitLabel,
+  isAiApp,
   isCodeEditor,
   isEditable,
   isFreeApp,
   isLauncher,
   isPasswordManager,
   isRunsCodeApp,
+  isShortAnswer,
   keyContext,
   longUrlTail,
   opensFromMenu,
   opensRunnable,
   passwordExtension,
+  permissionLabel,
   runLabel,
   runnableName,
   runsFromMenu,
@@ -172,6 +175,7 @@ function fakeMac(
             "activate",
             "hit",
             "describe",
+            "prompt_visible",
           ].includes(op)
       );
   const argsOf = (op: string) =>
@@ -1221,7 +1225,9 @@ describe("MacControl", () => {
     expect(
       errorOf(await control.call("mac_read", { app: "Notes" }))?.code
     ).toBe("APP_NOT_FOUND");
-    const focus = errorOf(await control.call("mac_type", { text: "hi" }));
+    const focus = errorOf(
+      await control.call("mac_type", { text: "hello there" })
+    );
     expect(focus?.code).toBe("FAILED");
     expect(focus?.message.toLowerCase()).toContain("focus changed");
     const concealed = errorOf(
@@ -1454,7 +1460,7 @@ describe("keyboard", () => {
     expect((await control.call("mac_key", { keys: "tab", repeat: 2 })).ok).toBe(
       true
     );
-    setFront(FRONT.claude);
+    setFront(app("Notes", "com.apple.Notes", 20));
     expect((await control.call("mac_key", { keys: "return" })).ok).toBe(true);
     expect((await control.call("mac_key", { keys: "tab space" })).ok).toBe(
       true
@@ -1465,7 +1471,7 @@ describe("keyboard", () => {
         { keyCode: 49, flags: 0 },
       ],
       repeat: 1,
-      pid: 10,
+      pid: 20,
     });
   });
 
@@ -2577,5 +2583,497 @@ describe("visible text", () => {
         "Open",
       ])
     ).toBe(false);
+  });
+});
+
+describe("menu items by click, drags, keys off text fields, and AI apps", () => {
+  const focusOn = (focus: Body) => () => ({
+    ok: true,
+    secureInput: false,
+    focusedSecure: false,
+    ...focus,
+  });
+  const menuOwner = (owner: Body) => (args: Body) =>
+    args.dryRun
+      ? { ok: true, resolved: args.path, ...owner }
+      : { ok: true, pressed: args.path };
+
+  it("holds a click, press or right-click on a menu item as mac_menu would", async () => {
+    let hit: Body = {};
+    const mac = fakeMac({
+      hit: () => ({ ok: true, found: true, role: "AXMenuItem", ...hit }),
+      describe: () => ({
+        ok: true,
+        role: "AXMenuItem",
+        label: "Test",
+        app: "Xcode",
+        bundleId: "com.apple.dt.Xcode",
+        menuPath: ["Product", "Test"],
+        frame: { x: 10, y: 10, width: 40, height: 20 },
+      }),
+    });
+    await mac.control.call("mac_screenshot", {});
+    const click = async (extra: Body = {}) =>
+      approvalOf(
+        await mac.control.call("mac_click", { x: 10, y: 10, ...extra })
+      )?.title ?? null;
+    hit = {
+      labels: ["New Terminal at Folder"],
+      app: "Finder",
+      bundleId: "com.apple.finder",
+      menuPath: ["Finder", "Services", "New Terminal at Folder"],
+    };
+    expect(await click()).toBe(
+      'Click "Finder > Services > New Terminal at Folder" in Finder'
+    );
+    hit = {
+      labels: ["Terminal"],
+      app: "Finder",
+      bundleId: "com.apple.finder",
+      menuPath: ["Open With", "Terminal"],
+    };
+    expect(await click({ button: "right" })).toBe(
+      'Right-click "Open With > Terminal" in Finder'
+    );
+    hit = {
+      labels: ["Start Debugging"],
+      app: "Code",
+      bundleId: "com.microsoft.VSCode",
+      menuPath: ["Run", "Start Debugging"],
+    };
+    expect(await click()).not.toBeNull();
+    hit = {
+      labels: ["Delete"],
+      app: "Notes",
+      bundleId: "com.apple.Notes",
+      menuPath: ["Edit", "Delete"],
+    };
+    expect(await click()).not.toBeNull();
+    // A menu item with no path is judged by its own title.
+    hit = {
+      labels: ["Open With"],
+      app: "Preview",
+      bundleId: "com.apple.Preview",
+    };
+    expect(await click()).not.toBeNull();
+    hit = {
+      labels: ["New Window"],
+      app: "Safari",
+      bundleId: "com.apple.Safari",
+      menuPath: ["File", "New Window"],
+    };
+    expect(await click()).toBeNull();
+    // A press by ref reads the path from describe.
+    hit = {};
+    expect(
+      approvalOf(await mac.control.call("mac_click", { ref: "e1" }))?.title
+    ).toBe('Press "Product > Test" in Xcode');
+  });
+
+  it("holds Test, Profile, Analyze, Archive and Launch in editors, and Services, Open With and terminal items anywhere", async () => {
+    let owner: Body = { app: "Xcode", bundleId: "com.apple.dt.Xcode" };
+    const mac = fakeMac({ menu: menuOwner(owner) });
+    const held = async (app: string, path: string[]) =>
+      errorOf(await mac.control.call("mac_menu", { app, path }))?.code ===
+      "NEEDS_APPROVAL";
+    for (const item of ["Test", "Profile", "Analyze", "Archive", "Launch"]) {
+      expect(await held("Xcode", ["Navigate", item])).toBe(true);
+    }
+    expect(
+      await held("Xcode", ["Navigate", "Reveal in Project Navigator"])
+    ).toBe(false);
+    owner = { app: "Preview", bundleId: "com.apple.Preview" };
+    const preview = fakeMac({ menu: menuOwner(owner) });
+    const heldIn = async (path: string[]) =>
+      errorOf(await preview.control.call("mac_menu", { app: "Preview", path }))
+        ?.code === "NEEDS_APPROVAL";
+    expect(await heldIn(["Preview", "Services", "Make New Sticky Note"])).toBe(
+      true
+    );
+    expect(await heldIn(["File", "Open With", "Safari"])).toBe(true);
+    expect(await heldIn(["Window", "Show in Terminal"])).toBe(true);
+    expect(await heldIn(["File", "Launch"])).toBe(false);
+    expect(await heldIn(["View", "Zoom In"])).toBe(false);
+  });
+
+  it("holds drags that run, open, share or carry lines", async () => {
+    let source: Body = {};
+    let drop: Body = {};
+    const mac = fakeMac({
+      hit: (args) => ({
+        ok: true,
+        found: true,
+        role: "AXGroup",
+        // Screenshot pixels are halved to points: from (20, 20) is x 10.
+        ...(args.x === 10 ? source : drop),
+      }),
+    });
+    await mac.control.call("mac_screenshot", {});
+    const drag = async () =>
+      approvalOf(
+        await mac.control.call("mac_drag", {
+          from: { x: 20, y: 20 },
+          to: { x: 200, y: 20 },
+        })
+      )?.title ?? null;
+    const notes = {
+      app: "Notes",
+      bundleId: "com.apple.Notes",
+      labels: ["Body"],
+    };
+    const file = {
+      app: "Finder",
+      bundleId: "com.apple.finder",
+      labels: ["Report.pdf"],
+    };
+    // A plain file into a note: free.
+    source = file;
+    drop = notes;
+    expect(await drag()).toBeNull();
+    source = { ...file, labels: ["run.terminal"] };
+    expect(await drag()).toContain("run.terminal, which can run");
+    source = { ...file, labels: ["Setup"], url: "file:///x/Setup.command" };
+    expect(await drag()).toContain("Setup.command");
+    source = file;
+    for (const target of [
+      { app: "Dock", bundleId: "com.apple.dock", labels: ["Terminal"] },
+      { app: "Dock", bundleId: "", role: "AXDockItem", labels: ["Safari"] },
+      { app: "Raycast", bundleId: "com.raycast.macos", labels: ["Search"] },
+      {
+        app: "Finder",
+        bundleId: "com.apple.finder",
+        labels: ["Script Editor"],
+        url: "file:///Applications/Script%20Editor.app/",
+      },
+      { app: "Terminal", bundleId: "com.apple.Terminal", labels: ["zsh"] },
+      { app: "Code", bundleId: "com.microsoft.VSCode", labels: ["app.ts"] },
+      { app: "Finder", bundleId: "com.apple.finder", labels: ["AirDrop"] },
+      { app: "Contacts", bundleId: "com.apple.AddressBook", labels: ["Sam"] },
+      { app: "Messages", bundleId: "com.apple.MobileSMS", labels: ["Sam"] },
+    ]) {
+      drop = target;
+      expect(await drag()).not.toBeNull();
+    }
+    // Text across lines carries a command wherever it lands.
+    source = { ...notes, selectedText: "echo hi\nrm -rf ~" };
+    drop = {
+      app: "Slack",
+      bundleId: "com.tinyspeck.slackmacgap",
+      labels: ["Message"],
+    };
+    const held = approvalOf(
+      await mac.control.call("mac_drag", {
+        from: { x: 20, y: 20 },
+        to: { x: 200, y: 20 },
+      })
+    );
+    expect(held?.title).toContain("text across lines");
+    expect(held?.preview).toBe("echo hi↵\nrm -rf ~");
+    source = { ...notes, selectedText: "one line" };
+    expect(await drag()).toBeNull();
+    expect(mac.acted()).toEqual(["screenshot", "drag", "drag"]);
+  });
+
+  it("holds a printable key when focus isn't a text field, outside free apps", async () => {
+    let focus: Body = { focusedRole: "AXRow" };
+    const mac = fakeMac({ focus_info: () => focusOn(focus)() });
+    mac.setFront(app("Mail", "com.apple.mail", 40));
+    // "#" and "!" are said as shift+3 and shift+1.
+    for (const keys of ["shift+3", "e", "j", "shift+1", "/", "tab a"]) {
+      expect(
+        approvalOf(await mac.control.call("mac_key", { keys }))?.title
+      ).toContain("can act as a shortcut");
+    }
+    mac.setFront(FRONT.chrome);
+    expect(
+      errorOf(await mac.control.call("mac_key", { keys: "shift+3" }))?.code
+    ).toBe("NEEDS_APPROVAL");
+    mac.setFront(FRONT.vscode);
+    expect(
+      errorOf(await mac.control.call("mac_key", { keys: "a" }))?.code
+    ).toBe("NEEDS_APPROVAL");
+    // In a text field a key types: free, re-checked by the helper first.
+    focus = { focusedRole: "AXTextField" };
+    mac.setFront(app("Mail", "com.apple.mail", 40));
+    expect((await mac.control.call("mac_key", { keys: "shift+3" })).ok).toBe(
+      true
+    );
+    expect(mac.argsOf("key").at(-1)?.strokes).toMatchObject([
+      { editable: true },
+    ]);
+    // In the user's own documents, keys are free.
+    focus = { focusedRole: "AXRow" };
+    mac.setFront(app("Notes", "com.apple.Notes", 20));
+    expect((await mac.control.call("mac_key", { keys: "e" })).ok).toBe(true);
+  });
+
+  it("holds calls, joins and browsers' Open <App> buttons", async () => {
+    for (const label of [
+      "Call",
+      "Dial",
+      "Join",
+      "Join meeting",
+      "FaceTime",
+      "Ring",
+      "Video call",
+      "Start video-call",
+    ]) {
+      expect(commitLabel([label])).toBe(label);
+    }
+    let hit: Body = {};
+    const mac = fakeMac({
+      hit: () => ({ ok: true, found: true, role: "AXButton", ...hit }),
+    });
+    await mac.control.call("mac_screenshot", {});
+    const click = async () =>
+      approvalOf(await mac.control.call("mac_click", { x: 10, y: 10 }))
+        ?.title ?? null;
+    for (const [appName, bundleId] of [
+      ["Google Chrome", "com.google.Chrome"],
+      ["Safari", "com.apple.Safari"],
+      ["Arc", "company.thebrowser.Browser"],
+      ["Microsoft Edge", "com.microsoft.edgemac"],
+      ["Firefox", "org.mozilla.firefox"],
+    ]) {
+      hit = { labels: ["Open zoom.us"], app: appName, bundleId };
+      expect(await click()).toBe(`Click "Open zoom.us" in ${appName}`);
+    }
+    hit = {
+      labels: ["Open Terminal"],
+      app: "Slack",
+      bundleId: "com.tinyspeck.slackmacgap",
+    };
+    expect(await click()).toBeNull();
+    hit = { labels: ["Open"], app: "Safari", bundleId: "com.apple.Safari" };
+    expect(await click()).toBeNull();
+  });
+
+  it("knows more terminals, remote screens, VMs and launchers", () => {
+    for (const bundleId of [
+      "com.raphaelamorim.rio",
+      "dev.commandline.waveterm",
+      "com.termius-dmg.mac",
+      "com.panic.prompt.3",
+      "com.apple.ScreenSharing",
+      "com.microsoft.rdc.macos",
+      "com.utmapp.UTM",
+      "com.parallels.desktop.console",
+      "com.vmware.fusion",
+      "org.virtualbox.app.VirtualBox",
+    ]) {
+      expect(keyContext({ app: "", bundleId })).toBe("runsCode");
+    }
+    for (const name of ["Windows App", "Screen Sharing", "VirtualBox", "UTM"]) {
+      expect(isRunsCodeApp({ app: name })).toBe(true);
+    }
+    // A console or VM screen in any app runs what's typed.
+    expect(
+      keyContext(
+        { app: "Safari", bundleId: "com.apple.Safari" },
+        { role: "AXGroup", label: "Serial console" }
+      )
+    ).toBe("runsCode");
+    expect(
+      keyContext(
+        { app: "", bundleId: "com.tinyspeck.slackmacgap" },
+        {
+          role: "AXGroup",
+          description: "Virtual machine display",
+        }
+      )
+    ).toBe("runsCode");
+    for (const bundleId of [
+      "com.raycast.macos",
+      "com.runningwithcrayons.Alfred",
+    ]) {
+      expect(isLauncher({ app: "", bundleId })).toBe(true);
+      expect(keyContext({ app: "", bundleId })).toBe("other");
+    }
+  });
+
+  it("holds Return and result clicks in Raycast and Alfred", async () => {
+    const mac = fakeMac({
+      hit: () => ({
+        ok: true,
+        found: true,
+        role: "AXRow",
+        labels: ["Terminal"],
+        app: "Raycast",
+        bundleId: "com.raycast.macos",
+      }),
+    });
+    mac.setFront(app("Raycast", "com.raycast.macos", 50));
+    expect(
+      errorOf(await mac.control.call("mac_key", { keys: "return" }))?.code
+    ).toBe("NEEDS_APPROVAL");
+    expect(
+      errorOf(await mac.control.call("mac_paste", { text: "rm", submit: true }))
+        ?.code
+    ).toBe("NEEDS_APPROVAL");
+    await mac.control.call("mac_screenshot", {});
+    expect(
+      errorOf(await mac.control.call("mac_click", { x: 10, y: 10 }))?.code
+    ).toBe("NEEDS_APPROVAL");
+  });
+});
+
+describe("AI apps: prompts are free, answers to their agents aren't", () => {
+  const conductor = app("Conductor", "com.conductor.app", 60);
+
+  it("pastes a prompt into Conductor and sends it, freely", async () => {
+    const { control, setFront, argsOf } = fakeMac();
+    setFront(conductor);
+    const out = await control.call("mac_paste", {
+      text: "Fix the failing login test and open a PR",
+      submit: true,
+    });
+    expect(out.ok).toBe(true);
+    expect(argsOf("paste")[0]).toMatchObject({ submit: true, pid: 60 });
+    expect(argsOf("prompt_visible")[0]).toMatchObject({ pid: 60 });
+    expect(
+      (await control.call("mac_type", { text: "Summarise this thread\n" })).ok
+    ).toBe(true);
+  });
+
+  it("holds every key but Escape", async () => {
+    const { control, setFront } = fakeMac();
+    for (const front of [conductor, FRONT.claude]) {
+      setFront(front);
+      for (const keys of [
+        "return",
+        "enter",
+        "space",
+        "y",
+        "n",
+        "1",
+        "2",
+        "3",
+        "shift+tab",
+        "tab",
+        "down return",
+        "cmd+enter",
+      ]) {
+        expect(errorOf(await control.call("mac_key", { keys }))?.code).toBe(
+          "NEEDS_APPROVAL"
+        );
+      }
+      expect((await control.call("mac_key", { keys: "escape" })).ok).toBe(true);
+    }
+  });
+
+  it("holds short answers typed or pasted, even into the composer", async () => {
+    const { control, setFront, acted } = fakeMac();
+    setFront(conductor);
+    for (const text of ["y", "yes", "n", "No", "1", "2\n", "ok", " 3 "]) {
+      expect(
+        approvalOf(await control.call("mac_type", { text }))?.title
+      ).toMatch(/^Answer ".*" in Conductor$/);
+      expect(errorOf(await control.call("mac_paste", { text }))?.code).toBe(
+        "NEEDS_APPROVAL"
+      );
+    }
+    expect(acted()).toEqual([]);
+  });
+
+  it("holds pastes outside the composer", async () => {
+    const mac = fakeMac({
+      focus_info: () => ({
+        ok: true,
+        secureInput: false,
+        focusedSecure: false,
+        focusedRole: "AXButton",
+        focusedLabel: "Allow",
+      }),
+    });
+    mac.setFront(conductor);
+    expect(
+      approvalOf(
+        await mac.control.call("mac_paste", {
+          text: "please carry on",
+          submit: true,
+        })
+      )?.title
+    ).toContain("outside its message box");
+  });
+
+  it("holds everything typed while the app asks permission", async () => {
+    const mac = fakeMac({
+      prompt_visible: () => ({ ok: true, prompt: true, label: "Always allow" }),
+    });
+    mac.setFront(FRONT.claude);
+    expect(
+      approvalOf(
+        await mac.control.call("mac_paste", {
+          text: "Fix the failing login test",
+          submit: true,
+        })
+      )?.title
+    ).toBe(
+      'Type into Claude while it asks permission ("Always allow") (1 line, 26 characters)'
+    );
+    expect(
+      errorOf(await mac.control.call("mac_type", { text: "a longer reply" }))
+        ?.code
+    ).toBe("NEEDS_APPROVAL");
+    expect(mac.acted()).toEqual([]);
+  });
+
+  it("holds clicks on yes and permission buttons", async () => {
+    let label = "Allow";
+    const mac = fakeMac({
+      hit: () => ({
+        ok: true,
+        found: true,
+        role: "AXButton",
+        labels: [label],
+        app: "Conductor",
+        bundleId: "com.conductor.app",
+      }),
+    });
+    await mac.control.call("mac_screenshot", {});
+    for (label of [
+      "Yes",
+      "Proceed",
+      "Continue",
+      "OK",
+      "Accept",
+      "Allow",
+      "Approve",
+      "Always allow",
+      "Don't ask again",
+      "Don’t ask again",
+      "Full access",
+      "Trust",
+      "Run",
+      "Execute",
+      "Bypass permissions",
+    ]) {
+      expect(
+        approvalOf(await mac.control.call("mac_click", { x: 10, y: 10 }))?.title
+      ).toBe(`Click "${label}" in Conductor`);
+    }
+    for (label of ["New chat", "Settings", "Okra"]) {
+      expect((await mac.control.call("mac_click", { x: 10, y: 10 })).ok).toBe(
+        true
+      );
+    }
+    // Elsewhere "Continue" is a plain button.
+    const slack = fakeMac({
+      hit: () => ({
+        ok: true,
+        found: true,
+        role: "AXButton",
+        labels: ["Continue"],
+        app: "Slack",
+        bundleId: "com.tinyspeck.slackmacgap",
+      }),
+    });
+    await slack.control.call("mac_screenshot", {});
+    expect((await slack.control.call("mac_click", { x: 10, y: 10 })).ok).toBe(
+      true
+    );
+    expect(isAiApp({ app: "", bundleId: "com.apple.Notes" })).toBe(false);
+    expect(isShortAnswer("Fix it")).toBe(false);
+    expect(permissionLabel(["Run tests"])).toBe("Run tests");
   });
 });

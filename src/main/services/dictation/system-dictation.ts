@@ -2455,14 +2455,16 @@ export class SystemDictationController {
   private onLiveEvent(event: FlowLiveEvent): void {
     if (this.disposed || !this.live) return;
     // The user's own words, kept even while Flow works: only they can approve a Mac action.
-    if (event.type === "listening" && event.transcript.trim()) {
+    if (event.type === "listening") {
       const now = Date.now();
-      // Talking over the question ends it: the answer is under way.
+      // Talking over the question ends it (an empty "listening" is the
+      // cut-in): only lines that start after now can answer it.
       this.spokenQuestions.bargeIn(now, [
         this.pendingConfirmation,
         this.pendingJobDecision,
       ]);
-      this.liveHeard = { text: event.transcript, at: now };
+      const line = (event.line ?? event.transcript).trim();
+      if (line) this.liveHeard = { text: line, at: event.startedAt ?? now };
     }
     // And only words after Flow finished asking count as the answer.
     if (event.type === "speaking") this.spokenQuestions.speaking(Date.now());

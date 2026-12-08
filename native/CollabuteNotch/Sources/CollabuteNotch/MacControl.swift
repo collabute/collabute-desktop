@@ -21,6 +21,7 @@ extension AXBridge {
         case "drag": return drag(request)
         case "menu": return menu(request)
         case "focus_info": return focusInfo()
+        case "prompt_visible": return promptVisible(request)
         default: return fail("UNKNOWN_OP", "Unknown op \(request.op)")
         }
     }
@@ -61,6 +62,63 @@ extension AXBridge {
         info["unlabelledPress"] = found.unlabelledPress
         if let url = fileURL(element) { info["url"] = url }
         return info
+    }
+
+    /// Whether an app is asking the user something: a dialog or sheet, or a
+    /// button that says yes to a permission prompt ("Allow", "Run",
+    /// "Always allow"…) anywhere in its windows. Its web content is switched
+    /// on first, so Electron apps' buttons are seen.
+    private func promptVisible(_ request: AXRequest) -> [String: Any] {
+        guard let pid = request.int("pid"), pid > 0 else { return fail("INVALID_ARGS", "pid is needed.") }
+        let root = AXUIElementCreateApplication(pid_t(pid))
+        AXUIElementSetMessagingTimeout(root, 2)
+        if let app = NSRunningApplication(processIdentifier: pid_t(pid)) { enableWebContent(app) }
+        let windows = (attribute(root, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+        var seen = 0
+        for window in windows.prefix(8) {
+            let subrole = string(window, kAXSubroleAttribute) ?? ""
+            if ["AXDialog", "AXSystemDialog"].contains(subrole) {
+                return ["ok": true, "prompt": true, "label": string(window, kAXTitleAttribute) ?? "a dialog"]
+            }
+            var queue: [(AXUIElement, Int)] = [(window, 0)]
+            while !queue.isEmpty, seen < 3_000 {
+                let (node, depth) = queue.removeFirst()
+                seen += 1
+                let role = string(node, kAXRoleAttribute) ?? ""
+                if role == "AXSheet" {
+                    return ["ok": true, "prompt": true, "label": "a sheet"]
+                }
+                if role == "AXButton", AXBridge.isPermissionLabel(label(node)) {
+                    return ["ok": true, "prompt": true, "label": label(node)]
+                }
+                guard depth < 40, let children = attribute(node, kAXChildrenAttribute) as? [AXUIElement] else { continue }
+                for child in children { queue.append((child, depth + 1)) }
+            }
+        }
+        return ["ok": true, "prompt": false]
+    }
+
+    /// A yes to a permission prompt. Keep in step with PERMISSION_LABEL in rails.ts.
+    static func isPermissionLabel(_ text: String) -> Bool {
+        let label = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return label.range(
+            of: #"^(yes|proceed|continue|ok|okay|accept|allow|approve|always allow|don['’]t ask again|full access|trust|run|execute|bypass)\b"#,
+            options: [.regularExpression, .caseInsensitive]
+        ) != nil
+    }
+
+    /// A menu item's path from the menu bar (or a context menu) down, given
+    /// the chain from the item up: its title and its menus' item titles.
+    static func menuTitles(_ chain: [(role: String, title: String)]) -> [String] {
+        var titles: [String] = []
+        for (role, title) in chain {
+            if role == "AXMenuItem" || role == "AXMenuBarItem" {
+                if !title.isEmpty { titles.append(title) }
+            } else if role != "AXMenu" {
+                break
+            }
+        }
+        return titles.reversed()
     }
 
     /// An element's own words: its title, description, placeholder or help,
@@ -399,6 +457,14 @@ extension AXBridge {
         )
     }
 
+    /// Modifier flags from a JSON number: nil unless finite, whole and in range
+    /// (UInt64(_:) traps on NaN, infinity and negatives).
+    static func keyFlags(_ value: Double?) -> UInt64? {
+        guard let value else { return 0 }
+        guard value.isFinite, value >= 0, value <= Double(UInt32.max), value == value.rounded() else { return nil }
+        return UInt64(value)
+    }
+
     static func takesText(role: String, subrole: String, editableAncestor: Bool) -> Bool {
         ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"].contains(role)
             || subrole == "AXSearchField"
@@ -433,7 +499,10 @@ extension AXBridge {
             }
             strokes = parsed
         } else if let code = request.int("keyCode"), (0...127).contains(code) {
-            strokes.append((CGKeyCode(code), CGEventFlags(rawValue: UInt64(max(0, request.double("flags") ?? 0))), false))
+            guard let flags = AXBridge.keyFlags(request.double("flags")) else {
+                return fail("INVALID_ARGS", "flags must be a whole number of modifier flags.")
+            }
+            strokes.append((CGKeyCode(code), CGEventFlags(rawValue: flags), false))
         }
         guard !strokes.isEmpty, strokes.count <= 10 else { return fail("INVALID_ARGS", "keyCode is needed.") }
         if let blocked = secureBlock() { return blocked }

@@ -142,13 +142,18 @@ describe("SpokenQuestions", () => {
     // Flow finishing later doesn't move it.
     questions.spoken(400, [pending]);
     expect(questions.endOf(pending)).toBe(300);
-    const answer = await heardApproval({
-      heard: () => ({ text: "yes", at: 300 }),
-      since: () => questions.endOf(pending),
-      waitMs: 0,
-      sleep: noWait,
-    });
-    expect(answer).toBe("yes");
+    const answerTo = (at: number) =>
+      heardApproval({
+        heard: () => ({ text: "yes", at }),
+        since: () => questions.endOf(pending),
+        waitMs: 0,
+        sleep: noWait,
+      });
+    // The line that cut in started at (or before) the cut-in: it never answers.
+    expect(await answerTo(300)).toBeNull();
+    expect(await answerTo(250)).toBeNull();
+    // A line that starts after it does.
+    expect(await answerTo(301)).toBe("yes");
     // Talking while Flow is silent marks nothing.
     const quiet = new SpokenQuestions();
     quiet.bargeIn(50, [pending]);

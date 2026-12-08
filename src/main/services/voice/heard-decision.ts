@@ -14,7 +14,7 @@ export type HeardDecisionInput = {
   /** The latest line heard from the user (the "heard:" transcript). */
   heard: () => HeardLine | null;
   /**
-   * Only words heard after this count: the answer, not the request. A
+   * Only lines that start after this count: the answer, not the request. A
    * function is asked again while waiting (the question may still be being
    * said); null from it means nothing counts yet.
    */
@@ -47,7 +47,9 @@ export async function heardDecision(
       typeof input.since === "function" ? input.since() : input.since;
     if (since === null) return null;
     const line = input.heard();
-    return line && line.at >= since && line.text.trim()
+    // Strictly after: a line that started as the question ended (the one
+    // that cut in) doesn't answer it.
+    return line && line.at > since && line.text.trim()
       ? line.text.trim()
       : null;
   };

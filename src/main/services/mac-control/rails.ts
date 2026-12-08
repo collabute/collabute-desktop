@@ -82,6 +82,12 @@ const COMMIT_WHOLE = [
   "donation",
   "tip",
   "upgrade",
+  "call",
+  "dial",
+  "join",
+  "facetime",
+  "ring",
+  "video[- ]call",
 ];
 export const COMMIT_LABEL = new RegExp(
   `\\b(?:(?:${COMMIT_STEMS.join("|")})\\w*|(?:${COMMIT_WHOLE.join("|")})(?:s|d|ed|ing)?)\\b`,
@@ -718,12 +724,16 @@ export type FrontWindow = {
  * prompts are the check after that) and the user's own documents. Matched
  * by bundle id only, so an app that merely calls itself "Notes" isn't on it.
  */
-const FREE_BUNDLES = new Set([
+/** AI apps: sending them a prompt is free; their own agents' permission prompts are not. */
+const AI_BUNDLES = new Set([
   "com.conductor.app",
   "com.anthropic.claudefordesktop",
   "com.openai.chat",
   "com.openai.codex",
   "ai.perplexity.mac",
+]);
+const FREE_BUNDLES = new Set([
+  ...AI_BUNDLES,
   "com.apple.notes",
   "com.apple.textedit",
   "com.apple.iwork.pages",
@@ -768,8 +778,23 @@ const RUNS_CODE_BUNDLES = new Set([
   "com.apple.scripteditor2",
   "com.apple.automator",
   "com.apple.shortcuts",
+  // More terminals and SSH clients.
+  "com.raphaelamorim.rio",
+  "dev.commandline.waveterm",
+  "com.termius-dmg.mac",
+  "com.termius.mac",
+  // Remote screens and virtual machines: keys there go to another computer.
+  "com.apple.screensharing",
+  "com.microsoft.rdc.macos",
+  "com.utmapp.utm",
+  "com.vmware.fusion",
 ]);
-const RUNS_CODE_PREFIXES = ["dev.warp."];
+const RUNS_CODE_PREFIXES = [
+  "dev.warp.",
+  "com.panic.prompt",
+  "com.parallels.",
+  "org.virtualbox.",
+];
 const RUNS_CODE_NAMES = new Set([
   "terminal",
   "iterm",
@@ -784,6 +809,17 @@ const RUNS_CODE_NAMES = new Set([
   "script editor",
   "automator",
   "shortcuts",
+  "rio",
+  "wave",
+  "termius",
+  "prompt",
+  "screen sharing",
+  "microsoft remote desktop",
+  "windows app",
+  "utm",
+  "parallels desktop",
+  "vmware fusion",
+  "virtualbox",
 ]);
 
 /** Password managers: Flow never reads, types into or clicks in them. */
@@ -825,6 +861,32 @@ type AppIdentity = Pick<FrontWindow, "app" | "bundleId">;
 export function isFreeApp(front: AppIdentity): boolean {
   const bundle = bundleOf(front);
   return bundle !== "" && FREE_BUNDLES.has(bundle);
+}
+
+/** An AI app (Conductor, Claude, ChatGPT, Codex, Perplexity), by bundle id. */
+export function isAiApp(front: AppIdentity): boolean {
+  return AI_BUNDLES.has(bundleOf(front));
+}
+
+/**
+ * A button that says yes to an agent's permission prompt. In AI apps these
+ * are the user's to press. The notch helper keeps the same list.
+ */
+export const PERMISSION_LABEL =
+  /^(yes|proceed|continue|ok|okay|accept|allow|approve|always allow|don['’]t ask again|full access|trust|run|execute|bypass)\b/i;
+
+export function permissionLabel(labels: readonly unknown[]): string | null {
+  for (const label of labels) {
+    if (typeof label === "string" && PERMISSION_LABEL.test(label.trim()))
+      return label.trim().slice(0, 120);
+  }
+  return null;
+}
+
+/** Typed text that answers a prompt rather than asks something: "y", "no", "2". */
+export function isShortAnswer(text: string): boolean {
+  const trimmed = text.trim();
+  return trimmed.length <= 3 || /^(y|yes|n|no|\d)$/i.test(trimmed);
 }
 
 /** A code editor or IDE, by bundle id. */
@@ -890,7 +952,9 @@ export function isEditable(focus: FocusedElement): boolean {
 export function isTerminalFocus(focus: FocusedElement | undefined): boolean {
   if (!focus) return false;
   return [focus.label, focus.description].some(
-    (text) => typeof text === "string" && /\bterminal\b/i.test(text)
+    (text) =>
+      typeof text === "string" &&
+      /\b(terminal|console|virtual machine|remote desktop|vnc)\b/i.test(text)
   );
 }
 
@@ -914,6 +978,9 @@ export function keyContext(
   return isFreeApp(front) ? "free" : "other";
 }
 
+/** Items that build, test, profile or launch code in an editor or terminal. */
+const EXEC_ITEMS = /^(test|profile|analy[sz]e|archive|launch)\b/i;
+
 /** Menus whose items run, build or debug something in an editor or terminal. */
 const EXEC_MENUS = /^(run|debug|product|build|terminal|tasks|shell|script)$/i;
 
@@ -926,6 +993,7 @@ export function runsFromMenu(
   const last = resolved.at(-1) ?? "";
   if (resolved.length > 1 && EXEC_MENUS.test((resolved[0] ?? "").trim()))
     return resolved.join(" > ");
+  if (EXEC_ITEMS.test(last.trim())) return resolved.join(" > ");
   if (RUN_LABEL.test(last)) {
     // Pasting only runs in a terminal.
     if (/paste/i.test(last) && context !== "runsCode") return null;
@@ -951,7 +1019,13 @@ const RUNNABLE_FILE =
   /\.(app|command|pkg|mpkg|sh|zsh|bash|tool|terminal|workflow|scpt|scptd|applescript|action|shortcut|dmg|jar)\/?$/i;
 
 /** Where a single click opens the item under it. */
-const LAUNCHERS = new Set(["com.apple.dock", "com.apple.spotlight"]);
+const LAUNCHERS = new Set([
+  "com.apple.dock",
+  "com.apple.spotlight",
+  "com.raycast.macos",
+  "com.runningwithcrayons.alfred",
+  "com.runningwithcrayons.alfred-2",
+]);
 
 export function isLauncher(owner: AppIdentity): boolean {
   return LAUNCHERS.has(bundleOf(owner));
@@ -973,13 +1047,99 @@ export function runnableName(
   return null;
 }
 
-/** In Finder, "Open" and "Open With…" open the selection, which may run it. */
+/**
+ * A menu item that opens or runs something wherever it is: in Finder any
+ * "Open…" item; anywhere "Open With…", a Services item, and anything that
+ * opens a terminal ("New Terminal at Folder", "Show in Terminal").
+ */
 export function opensFromMenu(
   owner: AppIdentity,
   resolved: readonly string[]
 ): boolean {
-  if (bundleOf(owner) !== FINDER_BUNDLE) return false;
-  return resolved.some((item) => /^open\b/i.test(item.trim()));
+  const items = resolved.map((item) => item.trim());
+  if (
+    bundleOf(owner) === FINDER_BUNDLE &&
+    items.some((item) => /^open\b/i.test(item))
+  )
+    return true;
+  if (items.some((item) => /^open with\b/i.test(item))) return true;
+  if (items.slice(0, -1).some((item) => /^services$/i.test(item))) return true;
+  return /\b(terminal|iterm2?)\b/i.test(items.at(-1) ?? "");
+}
+
+/**
+ * Why choosing this menu item needs the user's OK, or null: it commits,
+ * runs code where code runs, opens or runs something, or names an app or
+ * script. The same for `mac_menu` and a click on a menu item.
+ */
+export function menuHold(
+  owner: AppIdentity,
+  resolved: readonly string[]
+): string | null {
+  return (
+    commitLabel([resolved.at(-1)]) ??
+    runsFromMenu(keyContext(owner), resolved) ??
+    (opensFromMenu(owner, resolved) ? resolved.join(" > ") : null) ??
+    runnableName("", resolved)
+  );
+}
+
+/** A browser's "Open <App>" button: it hands a link to another app (zoom.us, Terminal…). */
+export function opensExternalApp(
+  owner: AppIdentity,
+  labels: readonly string[]
+): string | null {
+  if (!BROWSER_BUNDLES.has(bundleOf(owner))) return null;
+  const label = labels.find((text) => /^open\s+\S/i.test(text.trim()));
+  return label ? label.trim().slice(0, 120) : null;
+}
+
+/** A drop target that hands the item to someone: AirDrop, a person or contact. */
+const SHARE_TARGET = /\b(airdrop|contacts?|people|person|recipients?)\b/i;
+const PEOPLE_BUNDLES = new Set([
+  "com.apple.addressbook",
+  "com.apple.mobilesms",
+  "com.apple.facetime",
+  "com.apple.sharingd",
+]);
+
+/**
+ * Why a drag needs the user's OK, or null: what's dragged runs, or is text
+ * across lines; or where it lands opens, runs or shares it.
+ */
+export function dragHold(
+  source: { labels: readonly string[]; url: string; selectedText?: string },
+  drop: {
+    app: string;
+    bundleId: string;
+    role: string;
+    labels: readonly string[];
+    url: string;
+  }
+): string | null {
+  const dragged = runnableName(source.url, [...source.labels]);
+  if (dragged) return `it drags ${dragged}, which can run`;
+  if (
+    (source.selectedText ?? "").includes("\n") ||
+    source.labels.some((label) => label.includes("\n"))
+  )
+    return "it drags text across lines, which can run where it lands";
+  const owner = { app: drop.app, bundleId: drop.bundleId };
+  if (isLauncher(owner) || drop.role === "AXDockItem")
+    return "it drops onto the Dock or a launcher, which opens it";
+  const app = runnableName(drop.url, [...drop.labels]);
+  if (app) return `it drops onto ${app}, which opens it`;
+  const context = keyContext(owner);
+  if (context === "runsCode" || context === "codeEditor")
+    return `it drops into ${drop.app || "an app"}, where it can run`;
+  if (
+    PEOPLE_BUNDLES.has(bundleOf(owner)) ||
+    drop.labels.some((label) => SHARE_TARGET.test(label))
+  )
+    return "it drops onto AirDrop or a person, which shares it";
+  const commit = commitLabel(drop.labels);
+  if (commit) return `it drops onto "${commit}"`;
+  return null;
 }
 
 /**

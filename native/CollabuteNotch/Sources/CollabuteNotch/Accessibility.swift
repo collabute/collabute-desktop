@@ -477,6 +477,21 @@ final class AXBridge {
         if let rect = frame(element) {
             info["frame"] = ["x": Double(rect.minX), "y": Double(rect.minY), "width": Double(rect.width), "height": Double(rect.height)]
         }
+        // A menu item: its path, so a click on it is held as choosing it would be.
+        if role == "AXMenuItem" || role == "AXMenuBarItem" {
+            var chain: [(role: String, title: String)] = []
+            var current: AXUIElement? = element
+            for _ in 0..<12 {
+                guard let node = current else { break }
+                chain.append((string(node, kAXRoleAttribute) ?? "", string(node, kAXTitleAttribute) ?? ""))
+                current = attribute(node, kAXParentAttribute).map { $0 as! AXUIElement }
+            }
+            info["menuPath"] = AXBridge.menuTitles(chain)
+        }
+        // What a drag from it carries.
+        if !secure, let selected = string(element, kAXSelectedTextAttribute), !selected.isEmpty {
+            info["selectedText"] = String(selected.prefix(4_000))
+        }
         return info
     }
 

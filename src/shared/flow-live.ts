@@ -244,7 +244,14 @@ export type FlowLiveEvent =
   /** The realtime socket is open: the session is live (and metered). */
   | { type: "connected" }
   /** The user is talking (or it's their turn); what's been heard so far. */
-  | { type: "listening"; transcript: string }
+  | {
+      type: "listening";
+      transcript: string;
+      /** The line just heard, alone (transcript is everything since Flow last spoke). */
+      line?: string;
+      /** When that line started (ms): an approval counts only lines that start after the question ends. */
+      startedAt?: number;
+    }
   /** Flow is talking; what it has said so far in this reply. */
   | { type: "speaking"; text: string }
   /** The reply finished playing; the floor is the user's again. */

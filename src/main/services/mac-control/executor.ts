@@ -7,24 +7,28 @@ import {
   type MacToolArgs,
   type MacToolName,
 } from "./catalogue";
-import { parseKeySequence, planStrokes } from "./keys";
+import { ESCAPE_KEY, parseKeySequence, planStrokes } from "./keys";
 import {
   commitLabel,
+  dragHold,
   FINDER_BUNDLE,
+  isAiApp,
   isEditable,
   isFreeApp,
   isGuardedDialog,
   isPasswordManager,
   isLauncher,
+  isShortAnswer,
   keyContext,
   longUrlTail,
-  opensFromMenu,
+  menuHold,
+  opensExternalApp,
   opensRunnable,
   passwordExtension,
+  permissionLabel,
   PREVIEW_MAX,
   runLabel,
   runnableName,
-  runsFromMenu,
   screenPoint,
   textSize,
   trashLabel,
@@ -281,6 +285,10 @@ type Hit = {
   unlabelledPress: boolean;
   /** The file under the point, in Finder. */
   url: string;
+  /** A menu item's path, from its menu bar title (or context menu) down. */
+  menuPath: string[];
+  /** The text selected in it (what a drag from it carries). */
+  selectedText: string;
 };
 type Focus = FocusedElement & {
   role: string;
@@ -731,7 +739,53 @@ export class MacControl {
       labels: strings(hit.labels),
       unlabelledPress: hit.unlabelledPress === true,
       url: str(hit.url),
+      menuPath: strings(hit.menuPath),
+      selectedText: str(hit.selectedText),
     };
+  }
+
+  /**
+   * In an AI app only sending a prompt is free: typed or pasted text into
+   * its composer. A short answer ("y", "2") or anything while its agent is
+   * asking permission (a dialog or sheet, or a yes button in its window)
+   * is the user's to give, so it's held.
+   */
+  private async aiAppAnswer(
+    call: Call,
+    front: Front,
+    focus: Focus,
+    text: string
+  ): Promise<void> {
+    if (!isAiApp(front)) return;
+    const target = { place: place(front), target: { kind: "focus", ...focus } };
+    const prompt = await this.op(call, "prompt_visible", { pid: front.pid });
+    if (prompt.prompt === true) {
+      const label = str(prompt.label);
+      this.gate(
+        call,
+        `Type into ${front.app} while it asks permission${label ? ` ("${clip(label, 40)}")` : ""} ${textSize(text)}`,
+        target,
+        textPreview(text)
+      );
+      return;
+    }
+    if (!focus.editable) {
+      this.gate(
+        call,
+        `Put text into ${front.app} outside its message box ${textSize(text)}`,
+        target,
+        textPreview(text)
+      );
+      return;
+    }
+    if (isShortAnswer(text)) {
+      this.gate(
+        call,
+        `Answer "${clip(visibleText(text.trim()), 20)}" in ${front.app}`,
+        target,
+        textPreview(text)
+      );
+    }
   }
 
   /**
@@ -1028,6 +1082,8 @@ export class MacControl {
           labels: [],
           unlabelledPress: false,
           url: "",
+          menuPath: [],
+          selectedText: "",
         };
     const labels = [
       ...strings(element ? [element.label, element.value] : []),
@@ -1046,7 +1102,22 @@ export class MacControl {
       context === "runsCode" || context === "codeEditor"
         ? runLabel(labels)
         : null;
-    const commit = commitLabel(labels) ?? runs;
+    // A menu item (by click, press or right-click menu) is held as mac_menu
+    // would hold it.
+    const role = str(element?.role) || target.role;
+    const path = element ? strings(element.menuPath) : target.menuPath;
+    const menuItem =
+      path.length > 0 || role === "AXMenuItem" || role === "AXMenuBarItem"
+        ? menuHold(owner, path.length > 0 ? path : labels.slice(0, 1))
+        : null;
+    // In AI apps, a yes to their agent's permission prompt is the user's.
+    const permission = isAiApp(owner) ? permissionLabel(labels) : null;
+    const commit =
+      commitLabel(labels) ??
+      runs ??
+      menuItem ??
+      permission ??
+      opensExternalApp(owner, labels);
     const unlabelled =
       !target.found || labels.length === 0 || target.unlabelledPress;
     // Gatekeeper's "Open" and password prompts let something run; so does
@@ -1147,6 +1218,7 @@ export class MacControl {
     // OK, shown exactly. Elsewhere outside free apps a line break is Return
     // (it can send or run) and a tab can accept or move focus.
     const context = keyContext(front, focus);
+    await this.aiAppAnswer(call, front, focus, args.text);
     if (context === "runsCode") {
       this.wholeOrRefuse(args.text);
       this.gate(
@@ -1186,6 +1258,7 @@ export class MacControl {
     this.noPasswordManager(front);
     const focus = await this.focus(call);
     const context = keyContext(front, focus);
+    await this.aiAppAnswer(call, front, focus, args.text);
     // A terminal runs what's pasted: always held, shown whole. Submit
     // sends outside free apps. A pasted line break doesn't send in a normal
     // app, but in an editor it can land in a terminal or prompt.
@@ -1243,6 +1316,19 @@ export class MacControl {
     const focus = await this.focus(call);
     this.noPasswordExtension(front, [focus.label, focus.description]);
     const context = keyContext(front, focus);
+    // In an AI app a key alone can answer its agent's permission prompt
+    // (Return, "y", "2", Shift+Tab): only Escape is free there.
+    if (
+      isAiApp(front) &&
+      strokes.some((stroke) => stroke.keyCode !== ESCAPE_KEY)
+    ) {
+      this.gate(
+        call,
+        `Press ${args.keys} in ${front.app} (a key there can answer its agent's prompt)`,
+        { place: place(front), target: { kind: "focus", ...focus } },
+        args.keys
+      );
+    }
     // Decided stroke by stroke, over every repeat ("tab delete" twice puts
     // the second Delete after a Tab); the helper checks focus again before
     // each stroke that's only harmless in a text field.
@@ -1324,16 +1410,28 @@ export class MacControl {
     const to = this.toScreen(call, args.to.x, args.to.y);
     const source = await this.hit(call, from);
     const drop = await this.hit(call, to);
+    this.noPasswordManager(source);
+    this.noPasswordManager(drop);
     const trash = trashLabel(drop.labels);
-    if (trash) {
+    const why = trash ? null : dragHold(source, drop);
+    if (trash || why) {
       const front = await this.front(call);
+      const what = source.labels[0] ? `"${clip(source.labels[0], 60)}"` : "it";
       this.gate(
         call,
-        `Drag ${source.labels[0] ? `"${clip(source.labels[0], 60)}"` : "it"} to the ${trash}`,
+        trash
+          ? `Drag ${what} to the ${trash}`
+          : `Drag ${what} to ${drop.labels[0] ? `"${clip(drop.labels[0], 60)}"` : "a spot"}${drop.app ? ` in ${drop.app}` : ""} (${why})`,
         {
           place: place(front),
-          target: { kind: "drag", from: source.labels, to: drop.labels },
-        }
+          target: {
+            kind: "drag",
+            from: source.labels,
+            to: drop.labels,
+            toApp: drop.bundleId || drop.app,
+          },
+        },
+        source.selectedText ? textPreview(source.selectedText) : undefined
       );
     }
     await this.op(call, "drag", {
@@ -1365,11 +1463,7 @@ export class MacControl {
     this.noPasswordExtension(owner, resolved);
     // Sends or deletes; runs, builds or pastes where code runs; opens an
     // app or script (Finder's Open, Open With…, or one by name).
-    const label =
-      commitLabel([resolved.at(-1)]) ??
-      runsFromMenu(keyContext(owner), resolved) ??
-      (opensFromMenu(owner, resolved) ? resolved.join(" > ") : null) ??
-      runnableName("", resolved);
+    const label = menuHold(owner, resolved);
     if (label) {
       const front = await this.front(call);
       this.gate(

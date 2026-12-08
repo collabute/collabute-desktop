@@ -114,6 +114,9 @@ const CHARACTERS: Record<string, number> = {
   "`": 50,
 };
 
+/** Keys that type a character (letters, digits, punctuation), with or without Shift. */
+const PRINTABLE = new Set(Object.values(CHARACTERS));
+
 const ALIASES: Record<string, string> = {
   arrowup: "up",
   arrowdown: "down",
@@ -203,6 +206,8 @@ const FUNCTION_KEYS = new Set([
 ]);
 const TAB = NAMED.tab;
 const ESCAPE = NAMED.escape;
+/** Escape: cancels, never answers. */
+export const ESCAPE_KEY = ESCAPE;
 
 /** Where strokes go, for `planStrokes`. */
 export type StrokeTarget = {
@@ -220,7 +225,8 @@ export type StrokeTarget = {
 /**
  * What a few strokes in a row need, decided stroke by stroke. `risky` is
  * why they need the user's OK, or null. `editable[i]` marks a stroke that's
- * only harmless while a text field has focus (Delete, Space): the helper
+ * only harmless while a text field has focus (Delete, Space, a plain
+ * character key): the helper
  * checks focus again right before it and stops if that's no longer so.
  *
  * Focus is only known before the first stroke: after Tab, Return, Escape,
@@ -268,6 +274,19 @@ export function planStrokes(
     // In free apps Return is free, so a button Space presses is too.
     if (stroke.keyCode === SPACE && target.context === "codeEditor") {
       if (!editable) return risky("Space can press a button");
+      guard = true;
+    }
+    // Off a text field a plain key is a shortcut: "#" reports spam in
+    // Gmail, a letter files or deletes in Mail.
+    if (
+      PRINTABLE.has(stroke.keyCode) &&
+      !modified &&
+      target.context !== "free"
+    ) {
+      if (!editable)
+        return risky(
+          "a key on something that isn't a text field can act as a shortcut"
+        );
       guard = true;
     }
     guards.push(guard);

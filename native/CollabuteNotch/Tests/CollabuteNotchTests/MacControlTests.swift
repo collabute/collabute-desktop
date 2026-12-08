@@ -58,6 +58,44 @@ final class MacControlTests: XCTestCase {
         XCTAssertNil(AXBridge.parseStrokes([["flags": 0]]))
     }
 
+    func testMenuItemsKnowTheirPathFromTheMenuBar() {
+        XCTAssertEqual(AXBridge.menuTitles([
+            ("AXMenuItem", "New Terminal at Folder"),
+            ("AXMenu", ""),
+            ("AXMenuItem", "Services"),
+            ("AXMenu", ""),
+            ("AXMenuBarItem", "Finder"),
+            ("AXMenuBar", ""),
+        ]), ["Finder", "Services", "New Terminal at Folder"])
+        // A context menu: no menu bar above it.
+        XCTAssertEqual(AXBridge.menuTitles([
+            ("AXMenuItem", "Terminal"),
+            ("AXMenu", ""),
+            ("AXMenuItem", "Open With"),
+            ("AXMenu", ""),
+            ("AXWindow", "Downloads"),
+        ]), ["Open With", "Terminal"])
+    }
+
+    func testPermissionButtonsAreKnown() {
+        for label in ["Allow", "Always allow", "Yes, proceed", "Don’t ask again", "Run", "OK", "Bypass permissions", "Full access"] {
+            XCTAssertTrue(AXBridge.isPermissionLabel(label), label)
+        }
+        for label in ["Send", "Cancel", "Running", "Okra", "Deny", "New chat"] {
+            XCTAssertFalse(AXBridge.isPermissionLabel(label), label)
+        }
+    }
+
+    func testLegacyKeyFlagsNeverTrap() {
+        XCTAssertEqual(AXBridge.keyFlags(nil), 0)
+        XCTAssertEqual(AXBridge.keyFlags(1_048_576), 1_048_576)
+        XCTAssertNil(AXBridge.keyFlags(-1))
+        XCTAssertNil(AXBridge.keyFlags(.nan))
+        XCTAssertNil(AXBridge.keyFlags(.infinity))
+        XCTAssertNil(AXBridge.keyFlags(1e30))
+        XCTAssertNil(AXBridge.keyFlags(1.5))
+    }
+
     func testCancelledTokensAreRemembered() {
         let tokens = TokenSet()
         XCTAssertFalse(tokens.contains("t1"))

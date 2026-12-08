@@ -93,8 +93,10 @@ export type LocalAgentJobsDeps = {
   autonomy?(): Autonomy;
   /** The user's Chrome, for runs in computer mode. */
   browser?: FlowBrowser;
-  /** The user's Mac, for runs in computer mode. */
+  /** The user's Mac, for runs in computer mode (macOS only). */
   mac?: FlowMacApps;
+  /** The OS, for tests; process.platform when unset. */
+  platform?: NodeJS.Platform;
   /** Whether Flow can control this Mac, for presence; null when it can't. */
   macControl?(): Promise<MacControlCapability | null>;
   /** Where computer-mode runs without a project work (notes, downloads). */
@@ -379,7 +381,12 @@ export class LocalAgentJobs {
           ...(computer && this.deps.browser
             ? { browser: this.deps.browser }
             : {}),
-          ...(computer && this.deps.mac ? { mac: this.deps.mac } : {}),
+          // The mac_* tools drive macOS: never handed out anywhere else.
+          ...(computer &&
+          this.deps.mac &&
+          (this.deps.platform ?? process.platform) === "darwin"
+            ? { mac: this.deps.mac }
+            : {}),
         },
         approve: (request, signal) => this.approve(state, request, signal),
         unattended: (this.deps.autonomy?.() ?? "sends") === "sends",

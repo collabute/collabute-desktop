@@ -390,10 +390,16 @@ class CollabuteApp {
       apiUrl: () => this.storageService.getResolvedApiUrl(),
       accessToken: () => this.authService.getFreshAccessToken(),
     }),
-    // Computer mode: the user's Mac, with the same tools and rails as Flow's own.
-    mac: {
-      call: (tool, args, options) => this.macControl.call(tool, args, options),
-    },
+    // Computer mode: the user's Mac, with the same tools and rails as Flow's
+    // own. macOS only: on Windows agents get no mac_* tools.
+    ...(process.platform === "darwin"
+      ? {
+          mac: {
+            call: (tool, args, options) =>
+              this.macControl.call(tool, args, options),
+          },
+        }
+      : {}),
     // Told to Flow in presence on macOS, even with no agent signed in.
     macControl: () =>
       process.platform === "darwin" && notchService.isAvailable()
