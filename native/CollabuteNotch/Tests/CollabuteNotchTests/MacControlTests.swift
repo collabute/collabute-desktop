@@ -223,96 +223,116 @@ private final class FakeTree {
         return id
     }
 
-    func scan(_ id: Int, _ text: Bool) -> AXBridge.ScanInfo<Int> {
+    func read(_ id: Int) -> AXBridge.NodeInfo<Int> {
         reads += 1
         let node = nodes[id]
-        return AXBridge.ScanInfo(role: node.role, label: node.label, value: text ? node.value : nil, hidden: false, frame: node.frame, children: node.children)
-    }
-
-    func press(_ id: Int) -> AXBridge.PressInfo<Int> {
-        let node = nodes[id]
-        return AXBridge.PressInfo(role: node.role, label: node.label, value: node.value, canPress: node.canPress, parent: node.parent, children: node.children)
+        return AXBridge.NodeInfo(
+            role: node.role, label: node.label, value: node.value, hidden: false, frame: node.frame,
+            canPress: node.canPress, parent: node.parent, children: node.children
+        )
     }
 }
 
 final class PromptScanTests: XCTestCase {
     private let window = CGRect(x: 0, y: 0, width: 1000, height: 1000)
 
-    /// A chat window: thousands of history elements above the region and
-    /// scrolled out of the window, a few recent messages and the composer
-    /// at the bottom.
-    private func chatWindow() -> (tree: FakeTree, bottom: Int) {
+    /// A chat window: a scroll area whose content runs far above the window
+    /// (thousands of scrolled-off rows, then the visible ones), and a
+    /// composer below it.
+    private func chatWindow(rows: Int = 3_000) -> (tree: FakeTree, root: Int, content: Int) {
         let tree = FakeTree()
         let root = tree.add("AXWindow", window)
-        let scroll = tree.add("AXScrollArea", window, under: root)
-        let content = tree.add("AXGroup", CGRect(x: 0, y: -30_000, width: 1000, height: 31_000), under: scroll)
-        for section in 0..<30 {
-            // Scrolled out above the window, or in its top half.
-            let top = section < 29 ? -30_000 + Double(section) * 1_000 : 100
-            let group = tree.add("AXGroup", CGRect(x: 0, y: top, width: 1000, height: 400), under: content)
-            for message in 0..<100 {
-                let row = tree.add("AXGroup", CGRect(x: 0, y: top + Double(message) * 4, width: 1000, height: 4), under: group)
-                tree.add("AXStaticText", value: "old message \(message)", under: row)
-                tree.add("AXButton", CGRect(x: 10, y: top, width: 40, height: 4), label: "Allow", under: row)
-                tree.add("AXStaticText", value: "more", under: row)
-            }
+        let scroll = tree.add("AXScrollArea", CGRect(x: 0, y: 0, width: 1000, height: 880), under: root)
+        let height = Double(rows) * 40
+        let content = tree.add("AXGroup", CGRect(x: 0, y: 880 - height, width: 1000, height: height), under: scroll)
+        for row in 0..<rows {
+            let top = 880 - height + Double(row) * 40
+            let message = tree.add("AXGroup", CGRect(x: 0, y: top, width: 1000, height: 40), under: content)
+            tree.add("AXStaticText", CGRect(x: 0, y: top, width: 500, height: 20), value: "message \(row)", under: message)
+            // An old prompt's buttons, long answered and scrolled off.
+            tree.add("AXButton", CGRect(x: 600, y: top, width: 60, height: 20), label: row < rows - 30 ? "Allow" : "Copy", under: message)
         }
-        let bottom = tree.add("AXGroup", CGRect(x: 0, y: 600, width: 1000, height: 300), under: content)
-        for message in 0..<5 {
-            let row = tree.add("AXGroup", CGRect(x: 0, y: 600 + Double(message) * 50, width: 1000, height: 50), under: bottom)
-            tree.add("AXStaticText", CGRect(x: 0, y: 600 + Double(message) * 50, width: 500, height: 20), value: "recent \(message)", under: row)
-        }
-        tree.add("AXTextArea", CGRect(x: 100, y: 920, width: 800, height: 60), value: "draft", under: root)
-        return (tree, bottom)
+        tree.add("AXTextArea", CGRect(x: 100, y: 900, width: 800, height: 60), value: "draft", under: root)
+        return (tree, root, content)
     }
 
-    private func scan(_ tree: FakeTree, nodes: Int = 1_500) -> AXBridge.PromptScan {
-        var budget = AXBridge.ScanBudget(nodes: nodes, seconds: 30)
-        let region = AXBridge.promptRegion(window: window, focused: CGRect(x: 100, y: 920, width: 800, height: 60))
-        return AXBridge.scanForPrompt(0, region: region, visible: window, read: tree.scan, budget: &budget) { false }
+    private func scan(_ tree: FakeTree, _ roots: [Int] = [0]) -> AXBridge.PromptScan {
+        var budget = AXBridge.ScanBudget(nodes: 1_500, seconds: 30)
+        return AXBridge.scanForPrompt(roots, read: tree.read, budget: &budget) { false }
     }
 
-    func testALargeWindowWithNoPromptIsCheckedInFull() {
-        let (tree, _) = chatWindow()
-        XCTAssertGreaterThan(tree.nodes.count, 10_000)
-        let result = scan(tree)
-        XCTAssertEqual(result, AXBridge.PromptScan(prompt: false, complete: true))
-        // Only the bottom of the window was read: old "Allow" buttons never count.
-        XCTAssertLessThan(tree.reads, 100)
+    func testALongChatWithNoPromptIsCheckedInFull() {
+        let (tree, _, _) = chatWindow()
+        XCTAssertGreaterThan(tree.nodes.count, 9_000)
+        XCTAssertEqual(scan(tree), AXBridge.PromptScan(prompt: false, complete: true))
+        // Scrolled-off rows (and their old "Allow" buttons) are never read.
+        XCTAssertLessThan(tree.reads, 300)
     }
 
-    func testAYesInTheBottomOfTheWindowIsAPromptWithItsWords() {
-        let (tree, bottom) = chatWindow()
-        let prompt = tree.add("AXGroup", CGRect(x: 0, y: 800, width: 1000, height: 100), under: bottom)
-        tree.add("AXStaticText", CGRect(x: 0, y: 800, width: 600, height: 20), value: "Allow  Bash rm -rf /tmp/x?", under: prompt)
-        let buttons = tree.add("AXGroup", CGRect(x: 0, y: 850, width: 1000, height: 40), under: prompt)
-        tree.add("AXButton", CGRect(x: 0, y: 850, width: 80, height: 40), label: "Yes", under: buttons)
-        tree.add("AXButton", CGRect(x: 100, y: 850, width: 80, height: 40), label: "No", under: buttons)
+    func testAPromptMidWindowAboveTheComposerIsFound() {
+        let (tree, _, content) = chatWindow(rows: 20)
+        let prompt = tree.add("AXGroup", CGRect(x: 0, y: 300, width: 1000, height: 120), under: content)
+        tree.add("AXStaticText", CGRect(x: 0, y: 300, width: 600, height: 20), value: "Allow  Bash rm -rf /tmp/x? (12s)", under: prompt)
+        let buttons = tree.add("AXGroup", CGRect(x: 0, y: 350, width: 1000, height: 40), under: prompt)
+        tree.add("AXButton", CGRect(x: 0, y: 350, width: 80, height: 40), label: "Yes", under: buttons)
+        tree.add("AXButton", CGRect(x: 100, y: 350, width: 80, height: 40), label: "No", under: buttons)
         let result = scan(tree)
         XCTAssertTrue(result.prompt)
         XCTAssertTrue(result.complete)
         XCTAssertEqual(result.label, "Yes")
         XCTAssertEqual(result.labels, ["yes"])
-        XCTAssertTrue(result.text.contains("allow bash rm -rf /tmp/x?"), result.text)
+        XCTAssertTrue(result.text.contains("Allow Bash rm -rf /tmp/x? (12s)"), result.text)
     }
 
-    func testARegionTooBigForTheBudgetIsIncomplete() {
+    func testAPromptInAPanelWindowIsFound() {
+        let (tree, root, _) = chatWindow(rows: 20)
+        let panel = tree.add("AXWindow", CGRect(x: 1100, y: 100, width: 300, height: 200))
+        tree.add("AXStaticText", CGRect(x: 1100, y: 120, width: 300, height: 20), value: "Trust this folder?", under: panel)
+        tree.add("AXButton", CGRect(x: 1100, y: 200, width: 80, height: 30), label: "Trust", under: panel)
+        let result = scan(tree, [panel, root])
+        XCTAssertTrue(result.prompt)
+        XCTAssertEqual(result.labels, ["trust"])
+        XCTAssertTrue(result.text.contains("Trust this folder?"), result.text)
+    }
+
+    func testAClickableGroupSayingYesIsAPrompt() {
+        let (tree, _, content) = chatWindow(rows: 20)
+        let row = tree.add("AXGroup", CGRect(x: 0, y: 700, width: 1000, height: 60), under: content)
+        tree.add("AXStaticText", CGRect(x: 0, y: 700, width: 600, height: 20), value: "Run npm test?", under: row)
+        let div = tree.add("AXGroup", CGRect(x: 0, y: 730, width: 100, height: 30), under: row, canPress: true)
+        tree.add("AXStaticText", CGRect(x: 0, y: 730, width: 100, height: 30), value: "1. Yes", under: div)
+        let result = scan(tree)
+        XCTAssertTrue(result.prompt)
+        XCTAssertEqual(result.labels, ["1. yes"])
+    }
+
+    func testAWindowTooBigForTheBudgetIsIncomplete() {
         let tree = FakeTree()
         let root = tree.add("AXWindow", window)
-        let list = tree.add("AXList", CGRect(x: 0, y: 600, width: 1000, height: 400), under: root)
-        for _ in 0..<2_000 { tree.add("AXStaticText", CGRect(x: 0, y: 700, width: 10, height: 10), value: "x", under: list) }
+        let group = tree.add("AXGroup", CGRect(x: 0, y: 600, width: 1000, height: 400), under: root)
+        // Not a list: nothing to cut, every element is on screen.
+        for index in 0..<40 {
+            let inner = tree.add("AXGroup", CGRect(x: 0, y: 600, width: 1000, height: 400), under: group)
+            for _ in 0..<50 { tree.add("AXStaticText", CGRect(x: 0, y: 700 + Double(index), width: 10, height: 10), value: "x", under: inner) }
+        }
         let result = scan(tree)
         XCTAssertFalse(result.prompt)
         XCTAssertFalse(result.complete)
     }
 
-    func testPromptsAreLookedForAtTheBottomAndAroundTheFocus() {
-        XCTAssertEqual(AXBridge.promptRegion(window: window, focused: nil), [CGRect(x: 0, y: 550, width: 1000, height: 450)])
-        let region = AXBridge.promptRegion(window: window, focused: CGRect(x: 100, y: 100, width: 800, height: 40))
-        XCTAssertEqual(region.count, 2)
-        XCTAssertEqual(region[1], CGRect(x: 20, y: 0, width: 960, height: 380))
-        // A focused document (most of the window) adds nothing.
-        XCTAssertEqual(AXBridge.promptRegion(window: window, focused: CGRect(x: 0, y: 0, width: 1000, height: 900)).count, 1)
+    func testLongListsAreCutToTheirVisibleRowsEitherWay() {
+        let clip = CGRect(x: 0, y: 0, width: 100, height: 100)
+        let rows = (0..<1_000).map { CGRect(x: 0, y: -9_900 + Double($0) * 10, width: 100, height: 10) }
+        var reads = 0
+        let down = AXBridge.visibleChildren(rows.count, clip: clip) { reads += 1; return rows[$0] }
+        XCTAssertEqual(Set(down), Set([0, 1] + Array(989..<1_000)))
+        XCTAssertLessThan(reads, 40)
+        // Bottom to top (a reversed column): the same rows.
+        let up = Array(rows.reversed())
+        let reversed = AXBridge.visibleChildren(up.count, clip: clip) { up[$0] }
+        XCTAssertEqual(Set(reversed), Set(Array(0..<11) + Array(992..<1_000)))
+        // A row with no frame: every row.
+        XCTAssertEqual(AXBridge.visibleChildren(100, clip: clip) { $0 == 50 ? nil : rows[$0] }.count, 100)
     }
 
     func testAStaticYesInsideAPressableGroupIsAButtonsWords() {
@@ -321,28 +341,50 @@ final class PromptScanTests: XCTestCase {
         let web = tree.add("AXWebArea", under: root)
         let group = tree.add("AXGroup", under: web, canPress: true)
         let text = tree.add("AXStaticText", value: "Yes", under: group)
-        XCTAssertEqual(AXBridge.pressLabels(text, read: tree.press), ["Yes"])
+        XCTAssertEqual(AXBridge.pressLabels(text, read: tree.read), ["Yes"])
         // Pressing the group itself (a ref to a clickable div) reads its texts.
-        XCTAssertEqual(AXBridge.pressLabels(group, read: tree.press), ["Yes"])
+        XCTAssertEqual(AXBridge.pressLabels(group, read: tree.read), ["Yes"])
         // A "Yes" text inside a button.
         let button = tree.add("AXButton", under: web)
         let inner = tree.add("AXGroup", under: button)
         let yes = tree.add("AXStaticText", value: "1. Yes, and don't ask again", under: inner)
-        XCTAssertEqual(AXBridge.pressLabels(yes, read: tree.press), ["1. Yes, and don't ask again"])
+        XCTAssertEqual(AXBridge.pressLabels(yes, read: tree.read), ["1. Yes, and don't ask again"])
+    }
+
+    func testAPressableSpanInsideAButtonTakesTheButtonsWords() {
+        let tree = FakeTree()
+        let root = tree.add("AXWindow")
+        let button = tree.add("AXButton", label: "Allow", under: root)
+        let span = tree.add("AXGroup", under: button, canPress: true)
+        let icon = tree.add("AXImage", under: span)
+        XCTAssertTrue(AXBridge.pressLabels(icon, read: tree.read).contains("Allow"))
+        XCTAssertTrue(AXBridge.pressLabels(span, read: tree.read).contains("Allow"))
+    }
+
+    func testAButtonInsideATextFieldOrComboBoxStillCounts() {
+        let tree = FakeTree()
+        let root = tree.add("AXWindow")
+        for role in ["AXComboBox", "AXTextField"] {
+            let field = tree.add(role, value: "src/app.ts", under: root)
+            let button = tree.add("AXButton", label: "Yes", under: field)
+            XCTAssertEqual(AXBridge.pressLabels(button, read: tree.read), ["Yes"], role)
+            let text = tree.add("AXStaticText", value: "Yes", under: button)
+            XCTAssertEqual(AXBridge.pressLabels(text, read: tree.read), ["Yes"], role)
+        }
     }
 
     func testEditorTextIsNeverAButtonsWords() {
         let tree = FakeTree()
         let root = tree.add("AXWindow")
-        let editor = tree.add("AXTextArea", value: "// OK\nlet x = 1", under: root, canPress: true)
-        XCTAssertEqual(AXBridge.pressLabels(editor, read: tree.press), [])
+        let editor = tree.add("AXTextArea", label: "Continue typing", value: "// OK\nlet x = 1", under: root, canPress: true)
+        XCTAssertEqual(AXBridge.pressLabels(editor, read: tree.read), [])
         // A line inside the editor, even in a pressable group.
         let line = tree.add("AXGroup", under: editor, canPress: true)
         let text = tree.add("AXStaticText", value: "// OK", under: line)
-        XCTAssertEqual(AXBridge.pressLabels(text, read: tree.press), [])
+        XCTAssertEqual(AXBridge.pressLabels(text, read: tree.read), [])
         // Static text with nothing pressable above it.
         let plain = tree.add("AXGroup", under: root)
         let ok = tree.add("AXStaticText", value: "OK", under: plain)
-        XCTAssertEqual(AXBridge.pressLabels(ok, read: tree.press), [])
+        XCTAssertEqual(AXBridge.pressLabels(ok, read: tree.read), [])
     }
 }

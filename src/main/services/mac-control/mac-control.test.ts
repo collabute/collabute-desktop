@@ -3536,6 +3536,89 @@ describe("approvals that survive a changing scan, and labels only from buttons",
     expect(mac.acted()).toEqual(["screenshot"]);
   });
 
+  it("keeps a yes through a prompt's timer, never through another prompt", async () => {
+    let scan: Body = {
+      ok: true,
+      prompt: true,
+      complete: false,
+      label: "Yes",
+      labels: ["Yes"],
+      text: "Allow Bash npm test? (running 12s)",
+    };
+    const mac = fakeMac({ prompt_visible: () => scan });
+    mac.setFront(conductor);
+    const args = { text: "1" };
+    await mac.control.call("mac_type", args, { callId: "t1" });
+    // Only the timer moved, and the scan finished this time: the same prompt.
+    scan = {
+      ...scan,
+      complete: true,
+      text: "Allow Bash npm test? (running 13s)",
+    };
+    expect(
+      (
+        await mac.control.call("mac_type", args, {
+          callId: "t1",
+          approved: true,
+        })
+      ).ok
+    ).toBe(true);
+    expect(mac.acted()).toEqual(["type"]);
+  });
+
+  it("binds an approved yes click to the prompt it answers", async () => {
+    let scan: Body = {
+      ok: true,
+      prompt: true,
+      label: "Allow",
+      labels: ["Allow", "Deny"],
+      text: "Allow Read src/app.ts? 3s",
+    };
+    const mac = fakeMac({
+      hit: () => ({
+        ok: true,
+        found: true,
+        role: "AXButton",
+        labels: ["Allow"],
+        pressLabels: ["Allow"],
+        app: "Claude",
+        bundleId: "com.anthropic.claudefordesktop",
+        pid: 70,
+      }),
+      prompt_visible: () => scan,
+    });
+    await mac.control.call("mac_screenshot", {});
+    const args = { x: 10, y: 10 };
+    expect(
+      approvalOf(await mac.control.call("mac_click", args, { callId: "k1" }))
+        ?.title
+    ).toBe('Click "Allow" in Claude');
+    expect(mac.argsOf("prompt_visible").at(-1)).toMatchObject({ pid: 70 });
+    // A replacement prompt under the same button: never pressed.
+    scan = { ...scan, text: "Allow Bash rm -rf ~/work?" };
+    expect(
+      errorOf(
+        await mac.control.call("mac_click", args, {
+          callId: "k1",
+          approved: true,
+        })
+      )?.code
+    ).toBe("TARGET_CHANGED");
+    // The same prompt, its timer moved: pressed.
+    scan = { ...scan, text: "Allow Read src/app.ts? 3s" };
+    await mac.control.call("mac_click", args, { callId: "k2" });
+    scan = { ...scan, text: "Allow Read src/app.ts? 9s" };
+    expect(
+      (
+        await mac.control.call("mac_click", args, {
+          callId: "k2",
+          approved: true,
+        })
+      ).ok
+    ).toBe(true);
+    expect(mac.acted()).toEqual(["screenshot", "click"]);
+  });
+
   it("shows one preview, never cut", async () => {
     const mac = fakeMac({ focus_info: terminalFocus });
     mac.setFront(conductor);

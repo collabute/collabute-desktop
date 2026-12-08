@@ -257,6 +257,17 @@ const promptLabels = (value: unknown): string[] =>
       )
     ),
   ].sort();
+/**
+ * A prompt's words as the same text each time: digits (timers, counts)
+ * dropped, spaces collapsed, lowercased, the first 200 characters.
+ */
+const promptText = (value: unknown): string =>
+  str(value)
+    .replace(/\p{N}+/gu, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase()
+    .slice(0, 200);
 const sha256 = (text: string) =>
   createHash("sha256").update(text).digest("hex");
 
@@ -358,6 +369,8 @@ type Hit = {
    * contents.
    */
   pressLabels: string[];
+  /** The app process the element belongs to. */
+  pid: number | null;
 };
 type Focus = FocusedElement & {
   role: string;
@@ -845,6 +858,7 @@ export class MacControl {
       menuPath: strings(hit.menuPath),
       selectedText: str(hit.selectedText),
       pressLabels: strings(hit.pressLabels),
+      pid: num(hit.pid),
     };
   }
 
@@ -873,9 +887,8 @@ export class MacControl {
         {
           ...target,
           prompt: {
-            complete: prompt.complete !== false,
             labels: promptLabels(prompt.labels),
-            text: clip(str(prompt.text).replace(/\s+/g, " ").trim(), 400),
+            text: promptText(prompt.text),
           },
         },
         textPreview(text),
@@ -1212,6 +1225,7 @@ export class MacControl {
           menuPath: [],
           selectedText: "",
           pressLabels: [],
+          pid: null,
         };
     const labels = [
       ...strings(element ? [element.label, element.value] : []),
@@ -1240,16 +1254,31 @@ export class MacControl {
         : null;
     // A yes to an agent's permission prompt is the user's: in AI apps,
     // editors (the Claude Code panel in VS Code) and terminals.
+    const pressLabels = [
+      ...(element && BUTTON_ROLES.has(str(element.role))
+        ? strings([element.label])
+        : []),
+      ...strings(element?.pressLabels),
+      ...target.pressLabels,
+    ];
     const permission =
       isAiApp(owner) || context === "runsCode" || context === "codeEditor"
-        ? permissionLabel([
-            ...(element && BUTTON_ROLES.has(str(element.role))
-              ? strings([element.label])
-              : []),
-            ...strings(element?.pressLabels),
-            ...target.pressLabels,
-          ])
+        ? permissionLabel(pressLabels)
         : null;
+    // A yes is bound to the prompt it answers: a replacement prompt under
+    // the same button is another click.
+    let prompt: { labels: string[]; text: string } | null = null;
+    const pid =
+      num(element?.pid) ?? target.pid ?? (owner === front ? front.pid : null);
+    if (permission && pid !== null) {
+      const scan = await this.op(call, "prompt_visible", { pid });
+      if (scan.prompt === true) {
+        prompt = {
+          labels: promptLabels(scan.labels),
+          text: promptText(scan.text),
+        };
+      }
+    }
     const commit =
       commitLabel(labels) ??
       runs ??
@@ -1294,9 +1323,11 @@ export class MacControl {
           app: owner.bundleId || owner.app,
           role: str(element?.role) || target.role,
           labels,
+          pressLabels: promptLabels(pressLabels),
           menuPath: path,
           url: target.url,
           at: args.ref ? null : point,
+          prompt: prompt ?? undefined,
         },
       });
     }

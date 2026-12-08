@@ -66,17 +66,19 @@ extension AXBridge {
     }
 
     /// Whether an app is asking the user something, and what: a real dialog
-    /// or sheet, or a visible button that says yes to a permission prompt
-    /// ("Allow", "Run", "1. Yes"…). Its web content is switched on first, so
-    /// Electron apps' buttons are seen. Dialogs and sheets are checked first;
-    /// then only the part of the focused window where prompts sit: its bottom
-    /// (the composer, and the prompts above it) and around the focused field.
-    /// Subtrees outside that region, or scrolled out of the window, are
-    /// skipped. `complete` is true when that region was fully covered; the
-    /// scan stops when the call is cancelled, and after 1500 elements or
-    /// 400 ms: then `complete` is false, and the caller treats a prompt as
-    /// possibly showing. `labels` are the yes buttons seen, `text` the words
-    /// around them, so a yes is bound to the prompt it answered.
+    /// or sheet, or a visible element that says yes to a permission prompt
+    /// ("Allow", "Run", "1. Yes"…): a button, or anything pressable (a
+    /// clickable web div) whose words say yes. Its web content is switched
+    /// on first, so Electron apps' elements are seen. Dialogs and sheets are
+    /// checked first; then the app's panels and floating windows, and the
+    /// whole focused window. Anything outside a window's frame, or outside
+    /// the nearest scroll area's visible frame (scrolled-off history), is
+    /// skipped; long lists are cut to their visible rows. `complete` is true
+    /// when all of that was covered; the scan stops when the call is
+    /// cancelled, and after 1500 elements or 400 ms: then `complete` is
+    /// false, and the caller treats a prompt as possibly showing. `labels`
+    /// are the yes words seen, `text` the words of the prompts around them,
+    /// so a yes is bound to the prompt it answered.
     private func promptVisible(_ request: AXRequest) -> [String: Any] {
         guard let pid = request.int("pid"), pid > 0 else { return fail("INVALID_ARGS", "pid is needed.") }
         let token = request.string("token")
@@ -84,11 +86,12 @@ extension AXBridge {
         AXUIElementSetMessagingTimeout(root, 1)
         if let app = NSRunningApplication(processIdentifier: pid_t(pid)) { enableWebContent(app) }
         let windows = Array(((attribute(root, kAXWindowsAttribute) as? [AXUIElement]) ?? []).prefix(8))
-        let read: (AXUIElement, Bool) -> ScanInfo<AXUIElement> = { node, text in self.scanInfo(node, text: text) }
+        let read: (AXUIElement) -> NodeInfo<AXUIElement> = { node in self.nodeInfo(node) }
         func answer(_ scan: PromptScan) -> [String: Any] {
             if scan.cancelled { return fail("CANCELLED", "Stopped: the call ran out of time.") }
             return ["ok": true, "prompt": scan.prompt, "complete": scan.complete, "label": scan.label, "labels": scan.labels, "text": scan.text]
         }
+        var panels: [AXUIElement] = []
         for window in windows {
             let subrole = string(window, kAXSubroleAttribute) ?? ""
             if ["AXDialog", "AXSystemDialog"].contains(subrole) {
@@ -97,26 +100,31 @@ extension AXBridge {
             for child in (attribute(window, kAXChildrenAttribute) as? [AXUIElement]) ?? [] where string(child, kAXRoleAttribute) == "AXSheet" {
                 return answer(Self.promptIn(child, title: "a sheet", read: read))
             }
+            if Self.panelSubroles.contains(subrole) { panels.append(window) }
         }
-        let focusedWindow = attribute(root, kAXFocusedWindowAttribute).map { $0 as! AXUIElement } ?? windows.first
-        guard let window = focusedWindow else { return answer(PromptScan()) }
-        let focused = attribute(root, kAXFocusedUIElementAttribute).map { $0 as! AXUIElement }
-        let bounds = frame(window)
-        let region = bounds.map { Self.promptRegion(window: $0, focused: focused.flatMap { frame($0) }) } ?? []
+        var roots = panels
+        if let focused = attribute(root, kAXFocusedWindowAttribute).map({ $0 as! AXUIElement }) ?? windows.first,
+           !roots.contains(where: { CFEqual($0, focused) }) {
+            roots.append(focused)
+        }
         var budget = ScanBudget(nodes: 1_500, seconds: 0.4)
-        return answer(Self.scanForPrompt(window, region: region, visible: bounds, read: read, budget: &budget) {
-            self.cancelled.contains(token)
-        })
+        return answer(Self.scanForPrompt(roots, read: read, budget: &budget) { self.cancelled.contains(token) })
     }
 
-    /// What a prompt scan reads of one element, in one round trip.
-    struct ScanInfo<Node> {
+    /// Windows that float over the app's own: inspectors, palettes, panels.
+    static let panelSubroles: Set<String> = ["AXFloatingWindow", "AXSystemFloatingWindow"]
+
+    /// What a scan or press walk reads of one element, in one round trip.
+    struct NodeInfo<Node> {
         var role = ""
+        /// Its title, description, placeholder or help.
         var label = ""
-        /// A static text's words, read only when asked for.
+        /// A static text's words.
         var value: String?
         var hidden = false
         var frame: CGRect?
+        var canPress = false
+        var parent: Node?
         var children: [Node] = []
     }
 
@@ -132,61 +140,67 @@ extension AXBridge {
         var cancelled = false
     }
 
-    /// Where a window's prompts sit: its lower 45% (the composer and what
-    /// asks above it), and around the focused element when that's not most
-    /// of the window.
-    static func promptRegion(window: CGRect, focused: CGRect?) -> [CGRect] {
-        var region = [CGRect(x: window.minX, y: window.minY + window.height * 0.55, width: window.width, height: window.height * 0.45)]
-        if let focused, !focused.isEmpty, focused.height <= window.height * 0.5 {
-            let around = focused.insetBy(dx: -80, dy: -240).intersection(window)
-            if !around.isNull, !around.isEmpty { region.append(around) }
-        }
-        return region
-    }
-
-    /// Scans `window` for a prompt, skipping any subtree whose frame misses
-    /// `region` or the window's `visible` rect. Children are taken
+    /// Scans `roots` (windows) for a prompt, skipping any subtree whose frame
+    /// lies outside its window's frame or its nearest scroll area's visible
+    /// frame. A missing frame keeps the subtree. Children are taken
     /// last-first, so the newest content comes first.
     static func scanForPrompt<Node>(
-        _ window: Node,
-        region: [CGRect],
-        visible: CGRect?,
-        read: (Node, Bool) -> ScanInfo<Node>,
+        _ roots: [Node],
+        read: (Node) -> NodeInfo<Node>,
         budget: inout ScanBudget,
         cancelled: () -> Bool
     ) -> PromptScan {
         var scan = PromptScan()
         var contexts: [Node] = []
-        var stack: [(node: Node, depth: Int, parent: Node?, grand: Node?)] = [(window, 0, nil, nil)]
-        while let (node, depth, parent, grand) = stack.popLast() {
+        var stack: [(node: Node, depth: Int, clip: CGRect?, parent: Node?, grand: Node?)] = roots.reversed().map { ($0, 0, nil, nil, nil) }
+        var outOfBudget = false
+        func spend() -> Bool {
+            if budget.spend() { return true }
+            outOfBudget = true
+            return false
+        }
+        while let (node, depth, clip, parent, grand) = stack.popLast() {
             if cancelled() { return PromptScan(cancelled: true) }
-            guard budget.spend() else { scan.complete = false; break }
-            let info = read(node, false)
+            guard spend() else { break }
+            let info = read(node)
             // Hidden parts of the window ask nothing.
             if info.hidden { continue }
             let rect = info.frame.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
-            if depth > 0, let rect {
-                if let visible, !rect.intersects(visible) { continue }
-                if !region.isEmpty, !region.contains(where: { rect.intersects($0) }) { continue }
-            }
+            if let rect, let clip, !rect.intersects(clip) { continue }
             if info.role == "AXSheet" {
                 scan.prompt = true
                 if scan.label.isEmpty { scan.label = "a sheet" }
                 contexts.append(node)
                 continue
             }
-            if buttonRoles.contains(info.role), isPermissionLabel(info.label), rect != nil {
-                scan.prompt = true
-                if scan.label.isEmpty { scan.label = info.label }
-                scan.labels.append(info.label)
-                // The prompt it belongs to: the group around the button.
-                contexts.append(grand ?? parent ?? node)
-                continue
+            if rect != nil, buttonRoles.contains(info.role) || info.canPress {
+                let yes = yesWords(node, info, read: read, spend: spend).filter(isPermissionLabel)
+                if !yes.isEmpty {
+                    scan.prompt = true
+                    if scan.label.isEmpty { scan.label = yes[0] }
+                    scan.labels += yes
+                    // The prompt it belongs to: the group around its buttons.
+                    contexts.append(grand ?? parent ?? node)
+                    continue
+                }
             }
             guard depth < 40 else { continue }
+            // A window clips its content; so does a scroll area.
+            var inner = clip
+            if depth == 0 || info.role == "AXScrollArea", let rect {
+                inner = clip.map { $0.intersection(rect) } ?? rect
+                if inner!.isNull || inner!.isEmpty { continue }
+            }
+            var indices = Array(info.children.indices)
+            if let inner, info.children.count >= 64 {
+                indices = visibleChildren(info.children.count, clip: inner) { index in
+                    spend() ? read(info.children[index]).frame : nil
+                }
+            }
             // Pushed in order, popped last-first: newest (bottom) content first.
-            for child in info.children { stack.append((child, depth + 1, node, parent)) }
+            for index in indices { stack.append((info.children[index], depth + 1, inner, node, parent)) }
         }
+        scan.complete = !outOfBudget
         var texts: [String] = []
         for context in contexts.prefix(3) {
             let found = promptIn(context, title: "", read: read)
@@ -194,13 +208,63 @@ extension AXBridge {
             if !found.text.isEmpty { texts.append(found.text) }
         }
         scan.labels = normalized(scan.labels)
-        scan.text = String(normalized(texts).joined(separator: " | ").prefix(400))
+        scan.text = String(texts.joined(separator: " | ").prefix(400))
         return scan
+    }
+
+    /// The rows of a long list (`count` children) that can be inside `clip`.
+    /// A list's rows run top to bottom (or bottom to top), so a binary search
+    /// over a few frames finds them, and scrolled-off rows are never read.
+    /// All rows when frames are missing or out of order; the first 2 and
+    /// last 8 always stay (overlays and composers often come last).
+    static func visibleChildren(_ count: Int, clip: CGRect, frameOf: (Int) -> CGRect?) -> [Int] {
+        let all = Array(0..<count)
+        guard count >= 64, let first = frameOf(0), let last = frameOf(count - 1), first.midY != last.midY else { return all }
+        let downward = first.midY < last.midY
+        // The k-th row from the top.
+        func at(_ k: Int) -> CGRect? { frameOf(downward ? k : count - 1 - k) }
+        // The first row from the top for which `past` holds.
+        func search(_ past: (CGRect) -> Bool) -> Int? {
+            var low = 0
+            var high = count
+            while low < high {
+                let mid = (low + high) / 2
+                guard let rect = at(mid) else { return nil }
+                if past(rect) { high = mid } else { low = mid + 1 }
+            }
+            return low
+        }
+        guard let start = search({ $0.maxY > clip.minY }), let end = search({ $0.minY >= clip.maxY }), start <= end else { return all }
+        var kept = Set((max(0, start - 1)..<min(count, end + 1)).map { downward ? $0 : count - 1 - $0 })
+        kept.formUnion(0..<min(2, count))
+        kept.formUnion(max(0, count - 8)..<count)
+        return kept.sorted()
+    }
+
+    /// A pressable element's words, as a yes check reads them: its own
+    /// label, then the labels and words of at most 20 static texts inside
+    /// it. Never a text field's or document's contents.
+    static func yesWords<Node>(_ node: Node, _ info: NodeInfo<Node>, read: (Node) -> NodeInfo<Node>, spend: () -> Bool = { true }) -> [String] {
+        var words = [info.label]
+        if info.role == "AXStaticText", let value = info.value { words.append(value) }
+        var queue = textRoles.contains(info.role) ? [] : info.children
+        var seen = 0
+        while !queue.isEmpty, seen < 20, spend() {
+            let child = read(queue.removeFirst())
+            seen += 1
+            if textRoles.contains(child.role) || child.hidden { continue }
+            if child.role == "AXStaticText" {
+                words.append(child.label)
+                if let value = child.value { words.append(value) }
+            }
+            queue += child.children
+        }
+        return unique(words)
     }
 
     /// A dialog's, sheet's or prompt group's yes buttons and words, read
     /// from at most 60 elements.
-    static func promptIn<Node>(_ container: Node, title: String, read: (Node, Bool) -> ScanInfo<Node>) -> PromptScan {
+    static func promptIn<Node>(_ container: Node, title: String, read: (Node) -> NodeInfo<Node>) -> PromptScan {
         var scan = PromptScan(prompt: !title.isEmpty, complete: true, label: title)
         var words: [String] = title.isEmpty ? [] : [title]
         var queue: [Node] = [container]
@@ -208,7 +272,7 @@ extension AXBridge {
         while !queue.isEmpty, seen < 60 {
             let node = queue.removeFirst()
             seen += 1
-            let info = read(node, true)
+            let info = read(node)
             if info.hidden { continue }
             if buttonRoles.contains(info.role) {
                 if isPermissionLabel(info.label) { scan.labels.append(info.label) }
@@ -216,6 +280,7 @@ extension AXBridge {
             }
             // Never a text field's or document's contents.
             if textRoles.contains(info.role) { continue }
+            if info.canPress, isPermissionLabel(info.label) { scan.labels.append(info.label) }
             if info.role == "AXStaticText", let value = info.value { words.append(value) }
             else if !info.label.isEmpty, info.role != "AXWindow" { words.append(info.label) }
             queue += info.children
@@ -235,18 +300,32 @@ extension AXBridge {
         text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
 
-    /// One element as a scan reads it: its role, label, whether it's hidden,
-    /// its frame and children in one round trip, and a static text's words
-    /// when `text` is asked for.
-    func scanInfo(_ node: AXUIElement, text: Bool) -> ScanInfo<AXUIElement> {
+    /// Collapsed, non-empty, first-seen order, at most 24 of 200 characters.
+    static func unique(_ words: [String]) -> [String] {
+        var out: [String] = []
+        for word in words {
+            let text = String(collapsed(word).prefix(200))
+            if !text.isEmpty, !out.contains(text) { out.append(text) }
+        }
+        return Array(out.prefix(24))
+    }
+
+    /// Roles whose press action, if any, is never a yes: skipped to save a
+    /// round trip per element.
+    static let neverPressed: Set<String> = ["AXStaticText", "AXWindow", "AXApplication", "AXScrollArea", "AXScrollBar", "AXWebArea", "AXValueIndicator", "AXSplitter"]
+
+    /// One element as a scan or press walk reads it: its role, label,
+    /// hidden flag, frame, parent and children in one round trip, a static
+    /// text's words, and whether it can be pressed.
+    func nodeInfo(_ node: AXUIElement) -> NodeInfo<AXUIElement> {
         let values = attributes(node, [
-            kAXRoleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXHiddenAttribute,
-            kAXPositionAttribute, kAXSizeAttribute, kAXChildrenAttribute,
+            kAXRoleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, "AXPlaceholderValue", kAXHelpAttribute,
+            kAXHiddenAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXParentAttribute, kAXChildrenAttribute,
         ])
-        var info = ScanInfo<AXUIElement>()
+        var info = NodeInfo<AXUIElement>()
         info.role = Self.text(values[kAXRoleAttribute]) ?? ""
-        info.label = Self.text(values[kAXTitleAttribute]) ?? Self.text(values[kAXDescriptionAttribute]) ?? ""
-        if info.label.isEmpty, AXBridge.buttonRoles.contains(info.role) { info.label = label(node) }
+        info.label = [kAXTitleAttribute, kAXDescriptionAttribute, "AXPlaceholderValue", kAXHelpAttribute]
+            .lazy.compactMap { Self.text(values[$0]) }.first ?? ""
         info.hidden = (values[kAXHiddenAttribute] as? Bool) == true
         if let position = values[kAXPositionAttribute], let size = values[kAXSizeAttribute] {
             var point = CGPoint.zero
@@ -255,8 +334,12 @@ extension AXBridge {
                 info.frame = CGRect(origin: point, size: extent)
             }
         }
+        info.parent = values[kAXParentAttribute].map { $0 as! AXUIElement }
         info.children = (values[kAXChildrenAttribute] as? [AXUIElement]) ?? []
-        if text, info.role == "AXStaticText", let value = string(node, kAXValueAttribute) { info.value = String(value.prefix(300)) }
+        if info.role == "AXStaticText", let value = string(node, kAXValueAttribute) { info.value = String(value.prefix(300)) }
+        if !Self.neverPressed.contains(info.role), !Self.textRoles.contains(info.role) {
+            info.canPress = actions(node).contains(kAXPressAction as String)
+        }
         return info
     }
 
@@ -267,84 +350,44 @@ extension AXBridge {
     /// (an editor line "// OK" is code, not a yes).
     static let textRoles: Set<String> = ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox", "AXSecureTextField", "AXWebArea"]
 
-    /// What a press walk reads of one element.
-    struct PressInfo<Node> {
-        var role = ""
-        var label = ""
-        /// A static text's words.
-        var value: String?
-        var canPress = false
-        var parent: Node?
-        var children: [Node] = []
-    }
-
-    /// The words of what a click at `element` presses: the nearest element
-    /// at or above it (at most 6 levels) that has a press action or a button
-    /// role. The labels of every element on the way up, its static texts
-    /// (Chromium's clickable groups and a "Yes" text inside a button), and
-    /// at most 20 static texts inside it. Nothing inside a text field, text
-    /// area or document counts, so a click on an editor line "// OK" reads
-    /// no words; the same if there's no pressable element.
-    static func pressLabels<Node>(_ element: Node, read: (Node) -> PressInfo<Node>) -> [String] {
-        var path: [PressInfo<Node>] = []
-        var pressable: PressInfo<Node>?
+    /// The words of what a click at `element` presses. The walk goes up at
+    /// most 6 levels, taking each element's label, until a button-role
+    /// element, whose words (label and static texts) it takes too. A
+    /// pressable element on the way (a clickable web div) adds its static
+    /// texts. The hit element's own words count unless it's a text field or
+    /// document. Words inside a text field or area above the hit (an editor
+    /// line "// OK" in a clickable line) never count; a button inside a text
+    /// field or combo box does. No words if nothing on the way is pressable.
+    static func pressLabels<Node>(_ element: Node, read: (Node) -> NodeInfo<Node>) -> [String] {
+        var words: [String] = []
+        var pressable = false
         var current: Node? = element
-        for _ in 0..<7 {
+        for level in 0..<7 {
             guard let node = current else { break }
             let info = read(node)
-            if info.role == "AXWindow" || info.role == "AXApplication" || info.role == "AXWebArea" { break }
-            // In a text field or area, at or above the pressable: its contents, not a button.
-            if textRoles.contains(info.role) { return [] }
-            if pressable == nil {
-                path.append(info)
-                if info.canPress || buttonRoles.contains(info.role) { pressable = info }
+            if level > 0, ["AXWindow", "AXApplication", "AXWebArea"].contains(info.role) { break }
+            if textRoles.contains(info.role) {
+                // The hit is a text field or document, or text inside one:
+                // what's gathered so far is its contents.
+                words = []
+                pressable = false
+            } else if buttonRoles.contains(info.role) {
+                return unique(words + yesWords(node, info, read: read))
+            } else if info.canPress, !pressable {
+                pressable = true
+                words += yesWords(node, info, read: read)
+            } else {
+                words.append(info.label)
+                if level == 0, info.role == "AXStaticText", let value = info.value { words.append(value) }
             }
             current = info.parent
         }
-        guard let pressable else { return [] }
-        var words: [String] = []
-        for info in path {
-            words.append(info.label)
-            if info.role == "AXStaticText", let value = info.value { words.append(value) }
-        }
-        var queue = pressable.children
-        var seen = 0
-        while !queue.isEmpty, seen < 20 {
-            let info = read(queue.removeFirst())
-            seen += 1
-            if textRoles.contains(info.role) { continue }
-            if info.role == "AXStaticText" {
-                words.append(info.label)
-                if let value = info.value { words.append(value) }
-            }
-            queue += info.children
-        }
-        var labels: [String] = []
-        for word in words {
-            let text = String(collapsed(word).prefix(200))
-            if !text.isEmpty, !labels.contains(text) { labels.append(text) }
-        }
-        return Array(labels.prefix(24))
+        return pressable ? unique(words) : []
     }
 
     /// `pressLabels` on the live element.
     func pressLabels(_ element: AXUIElement) -> [String] {
-        let press = kAXPressAction as String
-        return Self.pressLabels(element) { node in
-            let values = attributes(node, [
-                kAXRoleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, "AXPlaceholderValue", kAXHelpAttribute,
-                kAXParentAttribute, kAXChildrenAttribute,
-            ])
-            var info = PressInfo<AXUIElement>()
-            info.role = Self.text(values[kAXRoleAttribute]) ?? ""
-            info.label = [kAXTitleAttribute, kAXDescriptionAttribute, "AXPlaceholderValue", kAXHelpAttribute]
-                .lazy.compactMap { Self.text(values[$0]) }.first ?? ""
-            if info.role == "AXStaticText", let value = string(node, kAXValueAttribute) { info.value = String(value.prefix(200)) }
-            info.canPress = actions(node).contains(press)
-            info.parent = values[kAXParentAttribute].map { $0 as! AXUIElement }
-            info.children = (values[kAXChildrenAttribute] as? [AXUIElement]) ?? []
-            return info
-        }
+        Self.pressLabels(element) { nodeInfo($0) }
     }
 
     /// A yes to a permission prompt. Keep in step with PERMISSION_LABEL in rails.ts.
