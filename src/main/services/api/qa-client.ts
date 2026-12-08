@@ -268,6 +268,48 @@ export class QAClient {
 
     console.log("[QAClient] Starting stream processing...");
 
+    // Returns true when the line carried a terminal (done/error) event.
+    const processLine = (line: string): boolean => {
+      if (line.trim() === "") return false;
+
+      if (line.startsWith("data: ")) {
+        try {
+          const event = JSON.parse(line.slice(6)) as QAStreamEvent;
+          chunkCount++;
+          console.log(
+            "[QAClient] Stream event #" + chunkCount + ":",
+            event.type,
+            event.type === "chunk"
+              ? `(content length: ${event.content?.length ?? 0})`
+              : ""
+          );
+
+          onEvent(event);
+
+          if (event.type === "done" || event.type === "error") {
+            console.log("[QAClient] Stream terminated with:", event.type);
+            return true;
+          }
+          return false;
+        } catch (parseError) {
+          console.warn(
+            "[QAClient] Failed to parse SSE line:",
+            line,
+            parseError
+          );
+          return false;
+        }
+      }
+
+      if (line.startsWith(":")) {
+        // SSE comment line, ignore
+        return false;
+      }
+
+      console.warn("[QAClient] Unexpected SSE line:", line.substring(0, 100));
+      return false;
+    };
+
     try {
       while (true) {
         const result = await reader.read();
@@ -286,47 +328,25 @@ export class QAClient {
 
         // Process all complete lines immediately
         for (const line of lines) {
-          if (line.trim() === "") continue; // Skip empty lines
-
-          if (line.startsWith("data: ")) {
-            try {
-              const event = JSON.parse(line.slice(6)) as QAStreamEvent;
-              chunkCount++;
-              console.log(
-                "[QAClient] Stream event #" + chunkCount + ":",
-                event.type,
-                event.type === "chunk"
-                  ? `(content length: ${event.content?.length ?? 0})`
-                  : ""
-              );
-
-              // Send event immediately - don't wait
-              onEvent(event);
-
-              if (event.type === "done" || event.type === "error") {
-                console.log("[QAClient] Stream terminated with:", event.type);
-                return;
-              }
-            } catch (parseError) {
-              console.warn(
-                "[QAClient] Failed to parse SSE line:",
-                line,
-                parseError
-              );
-              // Skip invalid JSON lines
-            }
-          } else if (line.startsWith(":")) {
-            // SSE comment line, ignore
-            continue;
-          } else if (line.trim() !== "") {
-            // Log unexpected lines for debugging
-            console.warn(
-              "[QAClient] Unexpected SSE line:",
-              line.substring(0, 100)
-            );
+          if (processLine(line)) {
+            return;
           }
         }
       }
+
+      // Flush the final frame even without a trailing newline.
+      buffer += decoder.decode();
+      for (const line of buffer.split("\n")) {
+        if (processLine(line)) {
+          return;
+        }
+      }
+
+      // The stream closed before a done/error event: don't pass partial output off as complete.
+      onEvent({
+        type: "error",
+        error: "Q&A stream ended before completion. Please try again.",
+      });
     } catch (error) {
       if ((error as Error).name !== "AbortError") {
         console.error("[QAClient] Stream error:", error);
