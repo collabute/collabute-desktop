@@ -142,6 +142,8 @@ module.exports = {
         "Collabute needs microphone access to record meetings and to turn your speech into text.",
       NSScreenCaptureUsageDescription:
         "Collabute needs screen recording permission to capture meeting audio from your system.",
+      NSAppleEventsUsageDescription:
+        "Flow uses AppleScript to do what you ask in your other apps.",
       NSCalendarsUsageDescription:
         "Collabute needs calendar access to detect and sync your upcoming meetings.",
       LSUIElement: false,

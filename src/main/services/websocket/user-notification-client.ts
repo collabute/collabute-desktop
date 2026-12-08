@@ -22,6 +22,7 @@ import {
   LOCAL_AGENT_SOCKET_EVENTS,
   type LocalAgentCommand,
 } from "../local-agents/socket-protocol";
+import { MAC_CONTROL_SOCKET_EVENTS } from "../mac-control/catalogue";
 import {
   createBearerExtraHeaders,
   createSocketIoAuthCallback,
@@ -47,6 +48,8 @@ type UserNotificationEvents = {
   agentJobUpdated: [AgentJob];
   /** Flow asked this Mac to start, steer or stop an agent run, or answered its question. */
   localAgentCommand: [LocalAgentCommand];
+  /** `mac-control:call`: the payload, and the ack that answers it. */
+  macControlCall: [unknown, (response: unknown) => void];
   taskUpdated: [TaskUpdatedEvent];
   // Post-meeting share events
   meetingShareReady: [MeetingShareReadyPayload];
@@ -347,6 +350,15 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
         if (command) this.emit("localAgentCommand", command);
       });
     }
+
+    // Flow itself acting on this Mac; answered through the socket.io ack.
+    this.socket.on(
+      MAC_CONTROL_SOCKET_EVENTS.SERVER.CALL,
+      (payload: unknown, ack?: unknown) => {
+        if (typeof ack !== "function") return;
+        this.emit("macControlCall", payload, ack as (response: unknown) => void);
+      }
+    );
 
     // Handle task updated events
     this.socket.on(WS_EVENTS.SERVER.TASK_UPDATED, (event: TaskUpdatedEvent) => {

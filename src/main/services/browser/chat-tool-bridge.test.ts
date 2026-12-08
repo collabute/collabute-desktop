@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import type { ChatStreamEvent } from "../../../shared/types";
+import type { ChatRequest, ChatStreamEvent } from "../../../shared/types";
 import type { ClientToolCall, ClientToolResult } from "../../../shared/types/browser";
+import { macControlAvailable, setMacControlProbe } from "../mac-control/availability";
 import { ChatToolBridge, capResultSize, MAX_RESULT_BYTES } from "./chat-tool-bridge";
 
 const call: ClientToolCall = { callId: "c1", toolCallId: "t1", name: "browserFill", arguments: {}, timeoutMs: 600_000 };
@@ -83,5 +84,62 @@ describe("ChatToolBridge", () => {
     expect(capped).toMatchObject({ ok: true, result: { truncated: true } });
     const opaque: ClientToolResult = { callId: "c1", ok: true, result: { tabs: "y".repeat(200_000).split("") } };
     expect(capResultSize(opaque)).toMatchObject({ ok: false, error: { code: "INTERNAL" } });
+  });
+});
+
+describe("ChatToolBridge request capabilities", () => {
+  const tab = { tabId: "t1", url: "https://a.test", title: "A", loading: false, canGoBack: false, canGoForward: false };
+  function bridge(browser: boolean, mac: boolean) {
+    return new ChatToolBridge({
+      executor: { execute: async () => ({ callId: "c", ok: true, result: {} }) },
+      service: {
+        hasWindow: () => true,
+        getState: () => ({ tabs: [tab], activeTabId: "t1", agent: { active: false, tabId: null, action: null } }),
+        isPaneVisible: () => true,
+      },
+      isEnabled: () => browser,
+      fetchWithAuth: async () => new Response(null),
+      baseUrl: () => "https://api.test",
+      macControl: () => mac,
+    });
+  }
+  const request = { message: "hi" } as ChatRequest;
+
+  it("adds mac next to browser, keeping both", () => {
+    expect(bridge(true, true).decorateRequest(request).clientCapabilities).toEqual({
+      browser: { version: 1, activeTab: { tabId: "t1", url: "https://a.test", title: "A" }, paneOpen: true },
+      mac: { version: 1 },
+    });
+    expect(bridge(false, true).decorateRequest(request).clientCapabilities).toEqual({ mac: { version: 1 } });
+    expect(bridge(true, false).decorateRequest(request).clientCapabilities).toEqual({
+      browser: { version: 1, activeTab: { tabId: "t1", url: "https://a.test", title: "A" }, paneOpen: true },
+    });
+    expect("clientCapabilities" in bridge(false, false).decorateRequest(request)).toBe(false);
+  });
+
+  it("never passes the renderer's capabilities through: main decides browser and mac", () => {
+    const given = {
+      ...request,
+      clientCapabilities: {
+        browser: { version: 1, activeTab: null, paneOpen: false, extra: "x" },
+        mac: { version: 1 },
+        other: { x: 1 },
+      },
+    } as unknown as ChatRequest;
+    expect("clientCapabilities" in bridge(false, false).decorateRequest(given)).toBe(false);
+    expect(bridge(false, true).decorateRequest(given).clientCapabilities).toEqual({ mac: { version: 1 } });
+    expect(bridge(true, false).decorateRequest(given).clientCapabilities).toEqual({
+      browser: { version: 1, activeTab: { tabId: "t1", url: "https://a.test", title: "A" }, paneOpen: true },
+    });
+  });
+
+  it("never says mac on Windows", () => {
+    try {
+      setMacControlProbe(() => true);
+      expect(macControlAvailable("win32")).toBe(false);
+      expect(macControlAvailable("darwin")).toBe(true);
+    } finally {
+      setMacControlProbe(() => false);
+    }
   });
 });

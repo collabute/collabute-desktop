@@ -31,6 +31,9 @@ export interface ArtifactTypeMeta {
  */
 export const CONNECTOR_WRITE_TOOL_PATTERN = /^prepare_[a-z0-9]+_[a-z0-9_]+$/;
 
+/** Flow's tools on the user's Mac (mac_click, mac_paste, …): a held one is a card. */
+export const MAC_TOOL_PATTERN = /^mac_[a-z]+$/;
+
 export const ARTIFACT_TYPE_REGISTRY: Record<ArtifactType, ArtifactTypeMeta> = {
   calendar_events: { role: "evidence" },
   meetings: { role: "evidence" },
@@ -111,6 +114,11 @@ export const ARTIFACT_TYPE_REGISTRY: Record<ArtifactType, ArtifactTypeMeta> = {
   connector_action_preview: {
     role: "hitl",
     toolPattern: CONNECTOR_WRITE_TOOL_PATTERN,
+  },
+  // Only results held for the user's OK show (artifact-filter hides the rest).
+  mac_action: {
+    role: "hitl",
+    toolPattern: MAC_TOOL_PATTERN,
   },
   company_brain_preview: {
     role: "hitl",

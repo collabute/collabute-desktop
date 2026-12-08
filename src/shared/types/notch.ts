@@ -16,6 +16,8 @@ export type NotchHudState =
       kind: "speaking";
       title?: string;
       detail?: string;
+      /** What a held action would type, paste or run: shown whole, as plain text, scrolling. */
+      preview?: string;
       actions?: NotchAction[];
     }
   | {

@@ -57,12 +57,12 @@ if let i = CommandLine.arguments.firstIndex(of: "--preview"), i + 1 < CommandLin
 
 Thread.detachNewThread {
     while let line = readLine() {
-        guard let message = decodeInbound(line) else { continue }
-        // Accessibility requests run on their own queue, off the drawing thread.
-        if message.type == "ax", let request = message.ax {
+        // Mac control requests run on their own queue, off the drawing thread.
+        if let request = AXRequest(line: line) {
             axBridge.handle(request)
             continue
         }
+        guard let message = decodeInbound(line) else { continue }
         DispatchQueue.main.async {
             MainActor.assumeIsolated { controller.model.apply(message) }
         }

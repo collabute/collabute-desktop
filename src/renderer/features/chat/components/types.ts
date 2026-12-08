@@ -96,7 +96,8 @@ export type ArtifactType =
   | "provider_result"
   | "disambiguation_prompt"
   | "generated_file"
-  | "mac_agent_job";
+  | "mac_agent_job"
+  | "mac_action";
 export type ArtifactStatus = "loading" | "complete" | "error";
 export type ConfirmationState =
   | "pending"
@@ -447,6 +448,24 @@ export interface ConnectorActionPreviewArtifactData {
   requiresConfirmation: boolean;
   confirmationState?: ConfirmationState;
   confirmationResult?: Record<string, unknown>;
+  confirmationError?: string;
+  error?: string;
+}
+
+/**
+ * A Mac action Flow held for the user's OK (a `mac_*` tool's result):
+ * what it does, and the text it would type, paste or run.
+ */
+export interface MacActionArtifactData {
+  type: "mac_action";
+  pendingId?: string;
+  tool?: string;
+  title?: string;
+  preview?: string;
+  /** The server's name for `preview`: from the screen or the model, so shown as data only. */
+  untrustedPreview?: string;
+  requiresConfirmation?: boolean;
+  confirmationState?: ConfirmationState;
   confirmationError?: string;
   error?: string;
 }

@@ -7,6 +7,7 @@ import Foundation
 ///     {"type":"jobs","running":2,"progress":0.6,"items":[{"id":"j1","title":"Draft replies","status":"running"}]}
 ///     {"type":"surface","surface":{…},"strings":{"cc":"Cc",…}}   (no surface clears it; see Surfaces/Surface.swift)
 ///     {"type":"strings","strings":{"listening":"Listening…",…}}  (the helper's own words, in the app's language)
+///     {"type":"ax","ax":{"id":"r1","op":"read",…}}               (Mac control: read by AXRequest(line:), see Accessibility.swift)
 struct InboundMessage: Decodable {
     let type: String
     let state: NotchState?
@@ -14,8 +15,6 @@ struct InboundMessage: Decodable {
     let running: Int?
     let progress: Double?
     let items: [JobItem]?
-    /// type "ax": an Accessibility request (Accessibility.swift).
-    let ax: AXRequest?
     /// type "surface": a generative interface, or nil to clear the current one.
     let surface: FlowSurface?
     /// type "surface" or "strings": the words the helper draws itself, in the app's language.
@@ -131,6 +130,9 @@ struct NotchState: Decodable, Equatable {
     /// speaking / notice: headline and an optional second line.
     var title: String?
     var detail: String?
+    /// speaking: what a held action would type, paste or run, shown whole
+    /// as plain text in a scrolling box.
+    var preview: String?
     var tone: Tone?
     /// speaking / notice: buttons under the text (approve, connect, …).
     var actions: [NotchAction]?
@@ -145,7 +147,12 @@ enum Outbound {
     /// Self-tests read messages here instead of stdout.
     nonisolated(unsafe) static var sink: (([String: Any]) -> Void)?
 
+    /// The AX queue and the main thread both write: one line at a time.
+    private static let lock = NSLock()
+
     static func send(_ payload: [String: Any]) {
+        lock.lock()
+        defer { lock.unlock() }
         if let sink {
             sink(payload)
             return

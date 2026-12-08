@@ -98,6 +98,8 @@ const config: ForgeConfig = {
         "Collabute needs screen recording permission to capture meeting audio from your system.",
       NSCalendarsUsageDescription:
         "Collabute needs calendar access to detect and sync your upcoming meetings.",
+      NSAppleEventsUsageDescription:
+        "Flow uses AppleScript to do what you ask in your other apps.",
       LSUIElement: false,
     },
     // extraResource copies by basename, so Koffi's binary lands at

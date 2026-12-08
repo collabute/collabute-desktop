@@ -75,6 +75,8 @@ import { runL0Check } from "./services/local-agents/l0-check";
 import { createFlowBrowser } from "./services/local-agents/flow-browser";
 import { JobSessions } from "./services/local-agents/job-sessions";
 import { LocalAgentJobs } from "./services/local-agents/local-agent-jobs";
+import { createMacControl } from "./services/mac-control/electron";
+import { answerMacControlCall } from "./services/mac-control/executor";
 import type { LocalAgentCommand } from "./services/local-agents/socket-protocol";
 import { LocalProjects } from "./services/local-agents/projects";
 import {
@@ -370,6 +372,8 @@ class CollabuteApp {
     searchProtected: () =>
       !app.isPackaged || this.localAgentsSettings.current().searchProtected,
   });
+  /** Flow's hands on this Mac (`mac-control:call`), and its agents' mac_* tools. */
+  private readonly macControl = createMacControl();
   /** Flow's coding jobs on this Mac: started over the notification socket. */
   private readonly localAgentJobs = new LocalAgentJobs({
     service: this.localAgents,
@@ -386,9 +390,21 @@ class CollabuteApp {
       apiUrl: () => this.storageService.getResolvedApiUrl(),
       accessToken: () => this.authService.getFreshAccessToken(),
     }),
-    // Computer mode: the user's Mac apps through the notch helper's
-    // Accessibility bridge; it never moves the cursor.
-    mac: { call: (op, args) => notchService.ax(op, args) },
+    // Computer mode: the user's Mac, with the same tools and rails as Flow's
+    // own. macOS only: on Windows agents get no mac_* tools.
+    ...(process.platform === "darwin"
+      ? {
+          mac: {
+            call: (tool, args, options) =>
+              this.macControl.call(tool, args, options),
+          },
+        }
+      : {}),
+    // Told to Flow in presence on macOS, even with no agent signed in.
+    macControl: () =>
+      process.platform === "darwin" && notchService.isAvailable()
+        ? this.macControl.capability()
+        : Promise.resolve(null),
     scratchDir: () => {
       const dir = path.join(app.getPath("userData"), "agent-workspace");
       fs.mkdirSync(dir, { recursive: true });
@@ -632,6 +648,10 @@ class CollabuteApp {
       voiceReplies: () => this.uiPreferences.voiceReplies,
       voiceLanguage: () => resolveVoiceLanguage(this.uiPreferences.voiceLanguage),
       headphonesConnected: () => this.headphonesConnected,
+      runningApps: () =>
+        process.platform === "darwin" && notchService.isAvailable()
+          ? this.macControl.runningAppNames()
+          : Promise.resolve([]),
     });
     this.dictationTransforms = new DictationTransformController({
       load: () => dictationStore.loadTransforms(),
@@ -669,6 +689,8 @@ class CollabuteApp {
         usingVoice: this.systemDictation.isVoiceBusy(),
       }),
       announce: (input) => this.systemDictation.announceJob(input),
+      tellLive: (text) => this.systemDictation.tellLive(text),
+      inLiveCall: () => this.systemDictation.isLiveCallOpen(),
       showChip: (input) => this.systemDictation.showJobChip(input),
       chime: () => playSoftChime(),
       push: ({ title, body, conversationId }) =>
@@ -1060,6 +1082,16 @@ class CollabuteApp {
     // Flow handed coding work to this Mac, or steers, stops or answers a run.
     this.userNotificationClient.on("localAgentCommand", (command) => {
       void this.handleLocalAgentCommand(command);
+    });
+    // Flow itself reads, clicks or types on this Mac; the ack carries the result.
+    this.userNotificationClient.on("macControlCall", (payload, ack) => {
+      void answerMacControlCall(this.macControl, payload).then((response) => {
+        try {
+          ack(response);
+        } catch (error) {
+          console.warn("[MacControl] ack failed", error);
+        }
+      });
     });
 
     this.userNotificationClient.on("inboxNotification", (notification) => {

@@ -13,6 +13,7 @@ import type {
   EmailPreviewArtifactData,
   NotionPagePreviewArtifactData,
   ConnectorActionPreviewArtifactData,
+  MacActionArtifactData,
   ConnectPromptArtifactData,
   ConnectIntegrationOptions,
   VercelProjectSelectionArtifactData,
@@ -45,6 +46,7 @@ import { SchedulePreviewCard } from "./schedule-preview-card";
 import { EmailPreviewCard } from "./email-preview-card";
 import { NotionPagePreviewCard } from "./notion-page-preview-card";
 import { ConnectorActionPreviewCard } from "./connector-action-preview-card";
+import { MacActionCard } from "./mac-action-card";
 import { ConnectPromptCard } from "./connect-prompt-card";
 import {
   VercelBillingSummaryCard,
@@ -729,6 +731,12 @@ export function ArtifactRenderer({
 
       case "mac_agent_job":
         return <MacAgentJobCard artifact={artifact} />;
+
+      case "mac_action": {
+        const macData = artifact.data as MacActionArtifactData;
+        if (!macData?.pendingId || !onConfirmAction) return null;
+        return <MacActionCard data={macData} onConfirm={onConfirmAction} />;
+      }
 
       case "provider_result":
         // Generic tool results back the assistant's text answer; rendering

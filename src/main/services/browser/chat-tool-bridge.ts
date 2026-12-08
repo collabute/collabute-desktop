@@ -1,6 +1,7 @@
 import type { ChatRequest, ChatStreamEvent } from "../../../shared/types";
-import type { ClientToolCall, ClientToolResult } from "../../../shared/types/browser";
+import type { ClientCapabilities, ClientToolCall, ClientToolResult } from "../../../shared/types/browser";
 import type { FetchWithAuthRetry } from "../../lib/fetch-with-auth-retry";
+import { MAC_CLIENT_CAPABILITY, macControlAvailable } from "../mac-control/availability";
 import type { BrowserService } from "./browser-service";
 import type { ClientToolExecutor } from "./client-tool-executor";
 
@@ -11,6 +12,8 @@ interface ChatToolBridgeDeps {
   fetchWithAuth: FetchWithAuthRetry;
   baseUrl: () => string;
   keepaliveMs?: number;
+  /** Flow can control this Mac; defaults to the app's own probe. */
+  macControl?: () => boolean;
 }
 
 /** One chat stream's view of client tool calls. */
@@ -65,7 +68,8 @@ export function capResultSize(result: ClientToolResult, maxBytes = MAX_RESULT_BY
 /**
  * Glue between the chat SSE stream and the browser executor:
  * - adds `clientCapabilities.browser` to outgoing chat requests when the
- *   browserAgentEnabled preference is on;
+ *   browserAgentEnabled preference is on, and `clientCapabilities.mac` when
+ *   Flow can control this Mac, keeping any other capability fields;
  * - runs `client_tool_call` events without blocking the SSE read loop and
  *   POSTs each result to /api/chat/client-tool-result;
  * - while calls are in flight, emits keepalives so the renderer's stall
@@ -75,21 +79,21 @@ export class ChatToolBridge {
   constructor(private readonly deps: ChatToolBridgeDeps) {}
 
   decorateRequest(request: ChatRequest): ChatRequest {
-    // Only the main process decides capabilities; never trust a renderer value.
-    const { clientCapabilities: _ignored, ...rest } = request;
-    if (!this.deps.isEnabled() || !this.deps.service.hasWindow()) return rest;
-    const state = this.deps.service.getState();
-    const active = state.tabs.find((tab) => tab.tabId === state.activeTabId);
-    return {
-      ...rest,
-      clientCapabilities: {
-        browser: {
-          version: 1,
-          activeTab: active ? { tabId: active.tabId, url: active.url, title: active.title } : null,
-          paneOpen: this.deps.service.isPaneVisible(),
-        },
-      },
-    };
+    // Only the main process says what this client can do: a renderer's
+    // capabilities never pass through, and browser carries only its known fields.
+    const { clientCapabilities: _given, ...rest } = request;
+    const capabilities: ClientCapabilities = {};
+    if (this.deps.isEnabled() && this.deps.service.hasWindow()) {
+      const state = this.deps.service.getState();
+      const active = state.tabs.find((tab) => tab.tabId === state.activeTabId);
+      capabilities.browser = {
+        version: 1,
+        activeTab: active ? { tabId: active.tabId, url: active.url, title: active.title } : null,
+        paneOpen: this.deps.service.isPaneVisible(),
+      };
+    }
+    if ((this.deps.macControl ?? macControlAvailable)()) capabilities.mac = MAC_CLIENT_CAPABILITY;
+    return Object.keys(capabilities).length > 0 ? { ...rest, clientCapabilities: capabilities } : rest;
   }
 
   /**
