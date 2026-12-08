@@ -260,6 +260,8 @@ interface SystemDictationOptions {
   voiceReplies?: () => VoiceRepliesMode;
   /** Headphones or AirPods are the current output; null when unknown. */
   headphonesConnected?: () => boolean | null;
+  /** Names of the apps open now, to read app names the speech model mishears. */
+  runningApps?: () => Promise<string[]>;
 }
 
 /** A spoken conversation continues if the next request comes within this. */
@@ -1938,7 +1940,7 @@ export class SystemDictationController {
     heard: string,
     audioDurationMs = 0
   ): Promise<void> {
-    const transcript = fixSpokenNames(heard);
+    const transcript = await this.fixNames(heard);
     // A stray word or a lone "okay" isn't a request: keep listening quietly.
     if (isStrayTurn(transcript) && !this.awaitingAnswer()) {
       this.beginAgent(true);
@@ -2500,7 +2502,7 @@ export class SystemDictationController {
       if (name === "ask_flow") {
         const request =
           typeof input.request === "string"
-            ? fixSpokenNames(input.request.trim())
+            ? await this.fixNames(input.request.trim())
             : "";
         if (!request) return flowLiveToolOutput({ error: "No request given." });
         // The rest of a request the user just cancelled (the model split it).
@@ -2515,6 +2517,30 @@ export class SystemDictationController {
     const result = this.liveQueue.then(run, run);
     this.liveQueue = result.catch(() => undefined);
     return result;
+  }
+
+  /**
+   * Names the speech model gets wrong, put right. "Cloud" only becomes
+   * Claude while the Claude app is open, so that one asks which apps are.
+   */
+  private async fixNames(text: string): Promise<string> {
+    const apps = /cloud/i.test(text)
+      ? await withTimeout(this.options.runningApps?.() ?? null, 400, [])
+      : [];
+    return fixSpokenNames(text, { runningApps: apps });
+  }
+
+  /**
+   * A finished job's line, said by the open Flow Live call in its own voice.
+   * False when there's no call, it isn't connected yet, or it's busy with a
+   * request; the line then waits like any other.
+   */
+  tellLive(text: string): boolean {
+    if (this.disposed || !this.live || !this.liveConnected || this.liveWorking)
+      return false;
+    if (!text.trim()) return false;
+    this.publish({ type: "live-note", text });
+    return true;
   }
 
   /** One request to Flow's agent; its answer goes back to the live model. */

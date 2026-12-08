@@ -114,6 +114,45 @@ describe("LocalAgentJobs", () => {
     });
   });
 
+  it("says Flow can control this Mac, even with no agent or project", async () => {
+    const jobs = new LocalAgentJobs({
+      service: {
+        start: async () => {
+          throw new Error("no agents");
+        },
+        status: async () => {
+          throw new Error("couldn't look");
+        },
+      },
+      projects: { list: async () => [], resolve: async () => null },
+      report: async () => {},
+      macControl: async () => ({
+        version: 1,
+        accessibility: true,
+        screenRecording: false,
+      }),
+    });
+    expect(await jobs.presence()).toEqual({
+      agents: [],
+      projects: [],
+      preferred: null,
+      activeJobs: [],
+      macControl: { version: 1, accessibility: true, screenRecording: false },
+    });
+  });
+
+  it("leaves Mac control out where it isn't there", async () => {
+    const { jobs } = setup();
+    expect(await jobs.presence()).not.toHaveProperty("macControl");
+    const windows = new LocalAgentJobs({
+      service: { start: async () => ({}) as never, status: async () => [] },
+      projects: { list: async () => [], resolve: async () => null },
+      report: async () => {},
+      macControl: async () => null,
+    });
+    expect(await windows.presence()).not.toHaveProperty("macControl");
+  });
+
   it("runs the job in the project folder and reports start, steps and the end", async () => {
     const { jobs, all, run } = setup();
     await jobs.start(start);

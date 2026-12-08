@@ -1,3 +1,6 @@
+import type { MacToolName } from "../mac-control/catalogue";
+import type { MacControlResponse } from "../mac-control/executor";
+
 /**
  * Agent CLIs on the user's Mac that Flow can hand work to (Codex, Claude,
  * Grok Build). Each runs on the user's own plan and login.
@@ -138,24 +141,18 @@ export type FlowBrowser = {
   ): Promise<BrowserCallResponse>;
 };
 
-/** Accessibility operations the notch helper runs on the user's Mac apps. */
-export type MacAppOp =
-  | "apps"
-  | "open"
-  | "tree"
-  | "describe"
-  | "press"
-  | "set_value";
-
 /**
- * The user's Mac apps through Accessibility (the notch helper): read a
- * window as numbered elements, press and fill them. Never moves the cursor.
+ * The user's Mac, as Flow's mac_* tools drive it (services/mac-control):
+ * read windows, screenshots, clicks, keys, menus, AppleScript. A call that
+ * would send, pay or delete answers NEEDS_APPROVAL until it's sent again
+ * with `approved`.
  */
 export type FlowMacApps = {
   call(
-    op: MacAppOp,
-    args: Record<string, unknown>
-  ): Promise<Record<string, unknown>>;
+    tool: MacToolName,
+    args: Record<string, unknown>,
+    options?: { approved?: boolean }
+  ): Promise<MacControlResponse>;
 };
 
 /** Host callbacks Flow's tools (notch, voice, browser, Mac apps) are backed by. */
@@ -164,7 +161,7 @@ export type FlowToolsHost = {
   askUser(question: string, options: string[]): Promise<string>;
   /** Present when the user's Chrome can be reached through Flow. */
   browser?: FlowBrowser;
-  /** Present in computer mode: the user's Mac apps. */
+  /** Present in computer mode: the user's Mac. */
   mac?: FlowMacApps;
 };
 

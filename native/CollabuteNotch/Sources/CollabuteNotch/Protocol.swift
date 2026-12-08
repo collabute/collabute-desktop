@@ -7,6 +7,7 @@ import Foundation
 ///     {"type":"jobs","running":2,"progress":0.6,"items":[{"id":"j1","title":"Draft replies","status":"running"}]}
 ///     {"type":"surface","surface":{…},"strings":{"cc":"Cc",…}}   (no surface clears it; see Surfaces/Surface.swift)
 ///     {"type":"strings","strings":{"listening":"Listening…",…}}  (the helper's own words, in the app's language)
+///     {"type":"ax","ax":{"id":"r1","op":"read",…}}               (Mac control: read by AXRequest(line:), see Accessibility.swift)
 struct InboundMessage: Decodable {
     let type: String
     let state: NotchState?
@@ -14,8 +15,6 @@ struct InboundMessage: Decodable {
     let running: Int?
     let progress: Double?
     let items: [JobItem]?
-    /// type "ax": an Accessibility request (Accessibility.swift).
-    let ax: AXRequest?
     /// type "surface": a generative interface, or nil to clear the current one.
     let surface: FlowSurface?
     /// type "surface" or "strings": the words the helper draws itself, in the app's language.

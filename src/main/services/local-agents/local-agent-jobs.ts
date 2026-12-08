@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { MacControlCapability } from "../mac-control/catalogue";
 import type { JobSessions } from "./job-sessions";
 import type { LocalAgentsService, ManagedRun } from "./local-agents-service";
 import type { LocalProjects } from "./projects";
@@ -34,6 +35,8 @@ export type MacAgentsPresence = {
   preferred: LocalAgentId | null;
   /** Jobs running here; the server fails any other active Mac job. */
   activeJobs: string[];
+  /** macOS only: Flow can drive this Mac itself (`mac-control:call`). */
+  macControl?: MacControlCapability;
 };
 
 export type MacAgentStart = {
@@ -89,8 +92,10 @@ export type LocalAgentJobsDeps = {
   autonomy?(): Autonomy;
   /** The user's Chrome, for runs in computer mode. */
   browser?: FlowBrowser;
-  /** The user's Mac apps (Accessibility), for runs in computer mode. */
+  /** The user's Mac, for runs in computer mode. */
   mac?: FlowMacApps;
+  /** Whether Flow can control this Mac, for presence; null when it can't. */
+  macControl?(): Promise<MacControlCapability | null>;
   /** Where computer-mode runs without a project work (notes, downloads). */
   scratchDir?(): string;
   /** Each job's agent session and folder, so follow-ups can continue it. */
@@ -188,9 +193,20 @@ export class LocalAgentJobs {
   async presence(
     options: { refresh?: boolean } = {}
   ): Promise<MacAgentsPresence> {
-    const [statuses, projects] = await Promise.all([
-      this.deps.service.status(options),
-      this.deps.projects.list(options),
+    // Presence goes out even with no agent installed or no projects found:
+    // Flow still needs to know this Mac is there and what it can do.
+    const [statuses, projects, macControl] = await Promise.all([
+      this.deps.service.status(options).catch((error: Error) => {
+        this.log(`agent status failed: ${error.message}`);
+        return [];
+      }),
+      this.deps.projects.list(options).catch((error: Error) => {
+        this.log(`project list failed: ${error.message}`);
+        return [];
+      }),
+      this.deps.macControl
+        ? this.deps.macControl().catch(() => null)
+        : Promise.resolve(null),
     ]);
     return {
       agents: statuses
@@ -209,6 +225,7 @@ export class LocalAgentJobs {
       })),
       preferred: this.deps.preferred?.() ?? null,
       activeJobs: [...this.jobs.keys()],
+      ...(macControl ? { macControl } : {}),
     };
   }
 

@@ -36,7 +36,11 @@ function job(over: Partial<AgentJob> = {}): AgentJob {
   };
 }
 
-function setup(state: Partial<UserState> = {}, canSpeak = true) {
+function setup(
+  state: Partial<UserState> = {},
+  canSpeak = true,
+  tellLive?: (text: string) => boolean
+) {
   const said: string[] = [];
   const chips: string[] = [];
   const pushes: string[] = [];
@@ -59,6 +63,7 @@ function setup(state: Partial<UserState> = {}, canSpeak = true) {
       said.push(text);
       return true;
     },
+    ...(tellLive ? { tellLive } : {}),
     showChip: ({ title }) => chips.push(title),
     chime: () => {
       chimes += 1;
@@ -144,6 +149,40 @@ describe("agent jobs on the desktop", () => {
     expect(t.said).toEqual([]);
     jest.advanceTimersByTime(1_600);
     expect(t.said).toEqual(["Three drafts are in Gmail."]);
+  });
+
+  it("hands a finished job to an open Flow Live call right away", () => {
+    const live: string[] = [];
+    const t = setup({ usingVoice: true }, true, (text) => {
+      live.push(text);
+      return true;
+    });
+    t.service.update(job());
+    t.service.update(
+      job({ status: "done", spokenSummary: "The prompt is in Conductor." })
+    );
+    expect(live).toEqual(["The prompt is in Conductor."]);
+    jest.advanceTimersByTime(10_000);
+    expect(t.said).toEqual([]);
+  });
+
+  it("holds the line until the live call is free, then hands it over", () => {
+    const live: string[] = [];
+    let busy = true;
+    const t = setup({ usingVoice: true }, true, (text) => {
+      if (busy) return false;
+      live.push(text);
+      return true;
+    });
+    t.service.update(job());
+    t.service.update(job({ status: "done", spokenSummary: "All set." }));
+    expect(live).toEqual([]);
+    busy = false;
+    jest.advanceTimersByTime(2_100);
+    expect(live).toEqual(["All set."]);
+    jest.advanceTimersByTime(10_000);
+    expect(live).toEqual(["All set."]);
+    expect(t.said).toEqual([]);
   });
 
   it("folds completions that land together into one line", () => {

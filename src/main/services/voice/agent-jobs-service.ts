@@ -50,6 +50,11 @@ export interface AgentJobsHooks {
     /** A finished job: an Open button for its result. */
     openJobId?: string;
   }) => boolean;
+  /**
+   * Hands a finished job's line to an open Flow Live call, which says it.
+   * False when no call can take it right now.
+   */
+  tellLive?: (text: string) => boolean;
   /** A quiet card on the notch, no sound. */
   showChip: (input: {
     title: string;
@@ -309,6 +314,9 @@ export class AgentJobsService {
       });
       return;
     }
+    // The user is still on a Flow Live call: it tells them now, in its voice.
+    const line = spokenDigest([finished]);
+    if (line && this.hooks.tellLive?.(line)) return;
     if (decision.channel === "push") {
       this.hooks.push({
         title: job.title,
@@ -355,6 +363,11 @@ export class AgentJobsService {
     this.waiting = this.waiting.filter(
       ({ queuedAt }) => now - queuedAt <= SPEAK_WITHIN_MS
     );
+    // A line held while a Flow Live call was busy goes to that call once it's free.
+    if (this.waiting.length > 0 && this.hooks.tellLive) {
+      const text = spokenDigest(this.waiting.map(({ job }) => job));
+      if (text && this.hooks.tellLive(text)) this.waiting = [];
+    }
 
     const ready = this.waiting.filter(({ until }) => {
       if (until === "free") return true;
