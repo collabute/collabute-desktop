@@ -114,19 +114,11 @@ export class ChatClient {
     // Add file parts
     parts.push(...fileParts);
 
-    // Build request body
+    // Build request body (spread request so selection and future fields are preserved)
     const body = {
+      ...request,
       message: request.message || "",
       parts,
-      conversationId: request.conversationId,
-      meetingId: request.meetingId,
-      scheduleId: request.scheduleId,
-      providerType: request.providerType,
-      providerContext: request.providerContext,
-      history: request.history,
-      retrieval: request.retrieval,
-      documentContext: request.documentContext,
-      clientCapabilities: request.clientCapabilities,
     };
 
     const response = await fetch(url, {

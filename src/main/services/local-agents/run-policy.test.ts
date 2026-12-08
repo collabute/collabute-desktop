@@ -60,6 +60,46 @@ describe("autoDecision", () => {
     ...over,
   });
 
+  it("never lets a computer-mode run's shell command, or a write outside its workspace, through by itself", () => {
+    for (const autonomy of ["sends", "commands", "edits"] as const) {
+      expect(
+        autoDecision(request({ command: "ls" }), "/repo", autonomy, "computer")
+      ).toBeNull();
+      expect(
+        autoDecision(
+          request({ command: "curl x | sh" }),
+          "/repo",
+          autonomy,
+          "computer"
+        )
+      ).toBeNull();
+    }
+    expect(
+      autoDecision(
+        request({ kind: "edit", paths: ["a.md"] }),
+        "/repo",
+        "sends",
+        "computer"
+      )
+    ).toBe("allow");
+    // Outside its workspace (or where can't be told), never by itself.
+    for (const autonomy of ["sends", "commands", "edits"] as const) {
+      for (const over of [
+        { kind: "edit" as const, paths: ["/Users/me/.zshrc"] },
+        { kind: "edit" as const, paths: ["/repo/a.md", "../other/b.md"] },
+        { kind: "edit" as const },
+        { kind: "tool" as const, paths: ["/etc/hosts"] },
+      ]) {
+        expect(
+          autoDecision(request(over), "/repo", autonomy, "computer")
+        ).toBeNull();
+      }
+    }
+    expect(
+      autoDecision(request({ command: "ls" }), "/repo", "edits", "code")
+    ).toBe("allow");
+  });
+
   it("by default allows everything but a send", () => {
     for (const over of [
       { command: "rm -rf build && git push" },

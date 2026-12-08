@@ -472,12 +472,47 @@ struct AnswerBody: View {
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if let preview = state.preview, !preview.isEmpty {
+                PreviewBox(text: preview).padding(.top, 4)
+            }
             let rowActions = (state.actions ?? []).filter { $0.id != StopButton.actionId }
             if !rowActions.isEmpty {
                 ActionRow(actions: rowActions).padding(.top, 10)
             }
         }
         .animation(NotchMotion.content, value: state)
+    }
+}
+
+/// What a held action would type, paste or run: all of it, as plain text,
+/// scrolling past a few lines.
+struct PreviewBox: View {
+    let text: String
+
+    static let maxHeight: CGFloat = 132
+    private static let lineHeight: CGFloat = 14
+    /// Monospaced 11 pt characters across the card's text width.
+    private static let charsPerLine = 54
+
+    /// The box's height: the text's own, up to `maxHeight`.
+    static func height(for text: String) -> CGFloat {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+            .reduce(0) { $0 + max(1, Int(ceil(Double($1.count) / Double(charsPerLine)))) }
+        return min(maxHeight, CGFloat(lines) * lineHeight + 12)
+    }
+
+    var body: some View {
+        ScrollView(.vertical) {
+            Text(verbatim: text)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(Notch.dim)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+        }
+        .frame(height: Self.height(for: text))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.06)))
     }
 }
 

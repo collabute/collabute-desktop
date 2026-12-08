@@ -223,7 +223,7 @@ export const OPENMOJI_REHYPE_PLUGINS = [
   rehypeOpenMoji,
 ];
 
-export const OPENMOJI_RESPONSE_STYLE_HINT = `Format responses for Collabute's desktop UI using clean, restrained Markdown:
+export const OPENMOJI_RESPONSE_STYLE_HINT = `When delivering a structured response (such as a report, summary, plan, or comparison) in Collabute's desktop UI, use clean, restrained Markdown (keep casual conversational replies as plain sentences with no headings, lists, or markers):
 - Keep headings short. Prefer ## and ###; do not use # headings.
 - Use visual markers sparingly: at most one marker on a section heading and no more than four in a response.
 - Use only these approved markers when they add meaning: 🔴 critical, 🟠 high priority, 🟡 needs attention, 🟢 on track, ✅ complete, ⚠️ warning, 💡 idea, ✨ highlight, 🚧 blocked, 📌 priority, 🎯 goal, 📋 tasks, 🔍 review.

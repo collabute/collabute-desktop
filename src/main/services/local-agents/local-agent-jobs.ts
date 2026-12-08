@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { approvalWithPreview } from "../../../shared/agent-jobs";
+import type { MacControlCapability } from "../mac-control/catalogue";
 import type { JobSessions } from "./job-sessions";
 import type { LocalAgentsService, ManagedRun } from "./local-agents-service";
 import type { LocalProjects } from "./projects";
@@ -34,6 +36,8 @@ export type MacAgentsPresence = {
   preferred: LocalAgentId | null;
   /** Jobs running here; the server fails any other active Mac job. */
   activeJobs: string[];
+  /** macOS only: Flow can drive this Mac itself (`mac-control:call`). */
+  macControl?: MacControlCapability;
 };
 
 export type MacAgentStart = {
@@ -89,8 +93,12 @@ export type LocalAgentJobsDeps = {
   autonomy?(): Autonomy;
   /** The user's Chrome, for runs in computer mode. */
   browser?: FlowBrowser;
-  /** The user's Mac apps (Accessibility), for runs in computer mode. */
+  /** The user's Mac, for runs in computer mode (macOS only). */
   mac?: FlowMacApps;
+  /** The OS, for tests; process.platform when unset. */
+  platform?: NodeJS.Platform;
+  /** Whether Flow can control this Mac, for presence; null when it can't. */
+  macControl?(): Promise<MacControlCapability | null>;
   /** Where computer-mode runs without a project work (notes, downloads). */
   scratchDir?(): string;
   /** Each job's agent session and folder, so follow-ups can continue it. */
@@ -123,7 +131,11 @@ export function jobInstructions(
 const clip = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max - 1)}…` : text;
 
-/** "Claude wants to run "bun test". Allow it?" — what Flow says and the notch shows. */
+/**
+ * "Claude wants to run "bun test". Allow it?" — what Flow says — with what
+ * it acts on (the request's detail: a script, text or command) after it,
+ * which the notch shows and Flow doesn't read out.
+ */
 export function approvalQuestion(
   agent: LocalAgentId,
   request: ApprovalRequest
@@ -131,7 +143,10 @@ export function approvalQuestion(
   const label = LOCAL_AGENT_LABELS[agent];
   const action = clip(request.title.replace(/`([^`]*)`/g, '"$1"').trim(), 160);
   const verb = action.charAt(0).toLowerCase() + action.slice(1);
-  return `${label} wants to ${verb}. Allow it?`;
+  return approvalWithPreview(
+    `${label} wants to ${verb}. Allow it?`,
+    request.detail
+  );
 }
 
 type Pending = {
@@ -188,9 +203,20 @@ export class LocalAgentJobs {
   async presence(
     options: { refresh?: boolean } = {}
   ): Promise<MacAgentsPresence> {
-    const [statuses, projects] = await Promise.all([
-      this.deps.service.status(options),
-      this.deps.projects.list(options),
+    // Presence goes out even with no agent installed or no projects found:
+    // Flow still needs to know this Mac is there and what it can do.
+    const [statuses, projects, macControl] = await Promise.all([
+      this.deps.service.status(options).catch((error: Error) => {
+        this.log(`agent status failed: ${error.message}`);
+        return [];
+      }),
+      this.deps.projects.list(options).catch((error: Error) => {
+        this.log(`project list failed: ${error.message}`);
+        return [];
+      }),
+      this.deps.macControl
+        ? this.deps.macControl().catch(() => null)
+        : Promise.resolve(null),
     ]);
     return {
       agents: statuses
@@ -209,6 +235,7 @@ export class LocalAgentJobs {
       })),
       preferred: this.deps.preferred?.() ?? null,
       activeJobs: [...this.jobs.keys()],
+      ...(macControl ? { macControl } : {}),
     };
   }
 
@@ -354,7 +381,12 @@ export class LocalAgentJobs {
           ...(computer && this.deps.browser
             ? { browser: this.deps.browser }
             : {}),
-          ...(computer && this.deps.mac ? { mac: this.deps.mac } : {}),
+          // The mac_* tools drive macOS: never handed out anywhere else.
+          ...(computer &&
+          this.deps.mac &&
+          (this.deps.platform ?? process.platform) === "darwin"
+            ? { mac: this.deps.mac }
+            : {}),
         },
         approve: (request, signal) => this.approve(state, request, signal),
         unattended: (this.deps.autonomy?.() ?? "sends") === "sends",
@@ -442,7 +474,14 @@ export class LocalAgentJobs {
     if (state.stopped) return Promise.resolve("deny");
     // Only what the user's setting asks about interrupts them; by default
     // that's just a press that sends or pays for them.
-    if (autoDecision(request, state.cwd, this.deps.autonomy?.() ?? "sends")) {
+    if (
+      autoDecision(
+        request,
+        state.cwd,
+        this.deps.autonomy?.() ?? "sends",
+        state.mode
+      )
+    ) {
       return Promise.resolve("allow");
     }
     return new Promise((resolve) => {

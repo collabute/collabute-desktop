@@ -64,6 +64,42 @@ describe("what the mic heard", () => {
   });
 });
 
+describe("fixSpokenNames with the Claude app open", () => {
+  const claudeOpen = { runningApps: ["Finder", "Claude", "Slack"] };
+
+  it("hears Cloud as Claude", () => {
+    expect(fixSpokenNames("What is Cloud saying?", claudeOpen)).toBe(
+      "What is Claude saying?"
+    );
+    expect(fixSpokenNames("paste this into the cloud app", claudeOpen)).toBe(
+      "paste this into the Claude app"
+    );
+    expect(fixSpokenNames("ask cloud to summarize it", claudeOpen)).toBe(
+      "ask Claude to summarize it"
+    );
+  });
+
+  it("leaves iCloud and the other clouds alone", () => {
+    for (const text of [
+      "save it to iCloud",
+      "open iCloud Drive",
+      "upload it to the cloud",
+      "check Google Cloud billing",
+      "is it in cloud storage",
+      "move it to my cloud drive",
+    ]) {
+      expect(fixSpokenNames(text, claudeOpen)).toBe(text);
+    }
+  });
+
+  it("doesn't touch cloud when Claude isn't open", () => {
+    expect(fixSpokenNames("What is Cloud saying?")).toBe("What is Cloud saying?");
+    expect(
+      fixSpokenNames("What is Cloud saying?", { runningApps: ["Claude Code"] })
+    ).toBe("What is Cloud saying?");
+  });
+});
+
 describe("confirmOutcome", () => {
   it("reads a Send left to the user as its own outcome, never a retry", () => {
     const body = {

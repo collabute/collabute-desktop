@@ -28,6 +28,10 @@
     <key>com.apple.security.network.server</key>
     <true/>
     
+    <!-- Flow runs AppleScript in other apps (mac_applescript); macOS asks the user per app -->
+    <key>com.apple.security.automation.apple-events</key>
+    <true/>
+
     <!-- Allow access to user-selected files -->
     <key>com.apple.security.files.user-selected.read-write</key>
     <true/>

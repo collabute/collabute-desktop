@@ -1,3 +1,4 @@
+import { approvalParts } from "../../../shared/agent-jobs";
 import { describe, expect, it } from "bun:test";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -112,6 +113,45 @@ describe("LocalAgentJobs", () => {
       preferred: null,
       activeJobs: [],
     });
+  });
+
+  it("says Flow can control this Mac, even with no agent or project", async () => {
+    const jobs = new LocalAgentJobs({
+      service: {
+        start: async () => {
+          throw new Error("no agents");
+        },
+        status: async () => {
+          throw new Error("couldn't look");
+        },
+      },
+      projects: { list: async () => [], resolve: async () => null },
+      report: async () => {},
+      macControl: async () => ({
+        version: 1,
+        accessibility: true,
+        screenRecording: false,
+      }),
+    });
+    expect(await jobs.presence()).toEqual({
+      agents: [],
+      projects: [],
+      preferred: null,
+      activeJobs: [],
+      macControl: { version: 1, accessibility: true, screenRecording: false },
+    });
+  });
+
+  it("leaves Mac control out where it isn't there", async () => {
+    const { jobs } = setup();
+    expect(await jobs.presence()).not.toHaveProperty("macControl");
+    const windows = new LocalAgentJobs({
+      service: { start: async () => ({}) as never, status: async () => [] },
+      projects: { list: async () => [], resolve: async () => null },
+      report: async () => {},
+      macControl: async () => null,
+    });
+    expect(await windows.presence()).not.toHaveProperty("macControl");
   });
 
   it("runs the job in the project folder and reports start, steps and the end", async () => {
@@ -263,6 +303,7 @@ describe("LocalAgentJobs", () => {
       },
       mac,
       browser,
+      platform: "darwin",
       scratchDir: () => "/scratch",
       flushMs: 5,
     });
@@ -279,6 +320,33 @@ describe("LocalAgentJobs", () => {
     expect(started?.tools.browser).toBe(browser);
     expect(started?.instructions).toContain("not coding");
     expect(reports[0]).toEqual({ type: "started", agent: "claude" });
+  });
+
+  it("never gives computer-mode jobs the Mac tools off macOS", async () => {
+    let options: RunOptions | null = null;
+    const jobs = new LocalAgentJobs({
+      service: {
+        start: async (_id, runOptions) => {
+          options = runOptions;
+          return fakeRun(runOptions).run;
+        },
+        status: async () => [],
+      },
+      projects: { list: async () => [], resolve: async () => null },
+      report: async () => {},
+      mac: { call: async () => ({ ok: true }) },
+      platform: "win32",
+      scratchDir: () => "/scratch",
+      flushMs: 5,
+    });
+    await jobs.start({
+      jobId: "job-w",
+      agent: "claude",
+      title: "Fill the form",
+      task: "Fill the form",
+      mode: "computer",
+    });
+    expect((options as RunOptions | null)?.tools.mac).toBeUndefined();
   });
 
   it("ends the job with a reason when the project is gone", async () => {
@@ -303,6 +371,22 @@ describe("LocalAgentJobs", () => {
         canAllowForRun: true,
       })
     ).toBe('Grok wants to write "README.md". Allow it?');
+    // What it acts on comes with it, for the notch; only the question is said.
+    const script = `tell application "Finder"\n${"x".repeat(5_000)}`;
+    const question = approvalQuestion("claude", {
+      id: "y",
+      kind: "send",
+      title: "Run an AppleScript",
+      detail: script,
+      canAllowForRun: false,
+    });
+    expect(
+      question.startsWith("Claude wants to run an AppleScript. Allow it?\n\n“")
+    ).toBe(true);
+    expect(approvalParts(question)).toEqual({
+      ask: "Claude wants to run an AppleScript. Allow it?",
+      preview: `${script.slice(0, 4_000)}… (+${script.length - 4_000} more characters)`,
+    });
   });
 });
 

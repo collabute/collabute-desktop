@@ -6,7 +6,8 @@ import { LOCAL_AGENT_LABELS, type LocalAgentId } from "./types";
  * L6 check (COLLABUTE_LOCAL_AGENTS_L6_CHECK=claude): five computer-mode tasks
  * by voice on DEV, each in a real Mac app, while the mouse position is
  * sampled the whole time. Passes when every task did what it said, checked
- * by reading the app ourselves, and the cursor never moved.
+ * by reading the app ourselves. Flow may move the mouse (the user decided
+ * so on 2026-12-08), so cursor moves are reported, not failed.
  *
  * Needs the Mac unlocked (macOS hides windows from Accessibility while it's
  * locked) and Accessibility permission for the app.
@@ -26,7 +27,7 @@ export type L6TaskReport = {
 export type L6Report = {
   agent: LocalAgentId;
   ok: boolean;
-  /** The cursor moved while the physical mouse was still: software moved it. */
+  /** The cursor moved while the physical mouse was still: software moved it. Reported only. */
   cursorMoved: boolean;
   /** Cursor moves made by the user's own hand (ignored). */
   handMoves: number;
@@ -154,8 +155,7 @@ export async function runL6Check(
     return runLocked(deps, label, report);
   }
 
-  // The cursor, sampled all along: none of this may move it.
-  // A move counts against the agent only when the physical mouse was still:
+  // The cursor, sampled all along, to report whether software moved it:
   // macOS's hardware idle time doesn't reset for software-made moves.
   let last = await deps.ax("mouse");
   let sampling = true;
@@ -279,7 +279,7 @@ export async function runL6Check(
     sampling = false;
     await sampler;
   }
-  report.ok = !report.cursorMoved && report.tasks.every((task) => task.ok);
+  report.ok = report.tasks.every((task) => task.ok);
   return report;
 }
 

@@ -29,7 +29,16 @@ export type VoiceTurnEvent =
       title: string;
       detail: string;
       text: string;
-      confirmation: { pendingId: string; kind: string } | null;
+      /**
+       * Something waits on a yes. A Mac action (`mac_action`) brings what it
+       * does (`title`) and what it would type, run or paste (`preview`).
+       */
+      confirmation: {
+        pendingId: string;
+        kind: string;
+        title?: string;
+        preview?: string;
+      } | null;
       /** Older servers don't send it. */
       connect?: VoiceConnectPrompt | null;
     }
@@ -210,10 +219,39 @@ const NAME_FIXES: Array<[RegExp, string]> = [
   [/\bcollab ute\b/gi, "Collabute"],
 ];
 
-export function fixSpokenNames(transcript: string): string {
-  return NAME_FIXES.reduce(
+/**
+ * "Cloud" when the user means the Claude app. Only applied while an app
+ * called Claude is open, and never to iCloud, Google Cloud, "the cloud" or
+ * cloud storage and the like.
+ */
+const CLAUDE_FIXES: Array<[RegExp, string]> = [
+  [/\bcloud(?=\s+(?:app|desktop|code)\b)/gi, "Claude"],
+  [
+    /(?<!\b(?:google|amazon|aws|microsoft|oracle|ibm|private|public|hybrid|the|a|to|in|on|from|my|our|your|their|sound|point|icloud)\s+)\bcloud(?!\s+(?:storage|drive|run|functions?|console|computing|provider|services?|server|platform|flare|front|formation|kit|watch|sync|backups?|account|credits|bill|billing|costs?|native|based|apps)\b)\b/gi,
+    "Claude",
+  ],
+];
+
+export interface SpokenNameContext {
+  /** Names of the apps open on the computer right now. */
+  runningApps?: readonly string[];
+}
+
+export function fixSpokenNames(
+  transcript: string,
+  context: SpokenNameContext = {}
+): string {
+  const fixed = NAME_FIXES.reduce(
     (text, [pattern, name]) => text.replace(pattern, name),
     transcript
+  );
+  const claudeOpen = (context.runningApps ?? []).some(
+    (name) => name.trim().toLowerCase() === "claude"
+  );
+  if (!claudeOpen) return fixed;
+  return CLAUDE_FIXES.reduce(
+    (text, [pattern, name]) => text.replace(pattern, name),
+    fixed
   );
 }
 

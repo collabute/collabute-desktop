@@ -89,6 +89,41 @@ export function parseAgentJob(value: unknown): AgentJob | null {
   };
 }
 
+/** The most of an approval's preview carried in its question. */
+export const APPROVAL_PREVIEW_CAP = 4_000;
+const PREVIEW_MARK = "\n\n“";
+
+/**
+ * An approval question with what it acts on (the command, text or script),
+ * as one string the server keeps: `Allow it?\n\n“…”`. `approvalParts`
+ * splits it again, so only the question is said out loud.
+ */
+export function approvalWithPreview(
+  question: string,
+  preview?: string
+): string {
+  const text = preview?.trim();
+  if (!text) return question;
+  const shown =
+    text.length > APPROVAL_PREVIEW_CAP
+      ? `${text.slice(0, APPROVAL_PREVIEW_CAP)}… (+${text.length - APPROVAL_PREVIEW_CAP} more characters)`
+      : text;
+  return `${question}${PREVIEW_MARK}${shown}”`;
+}
+
+export function approvalParts(question: string): {
+  ask: string;
+  preview?: string;
+} {
+  const at = question.indexOf(PREVIEW_MARK);
+  if (at < 0) return { ask: question };
+  const preview = question
+    .slice(at + PREVIEW_MARK.length)
+    .replace(/”$/, "")
+    .trim();
+  return { ask: question.slice(0, at).trim(), ...(preview ? { preview } : {}) };
+}
+
 /** What the main window can do to a job (the notch tray's buttons). */
 export type AgentJobAction = "approve" | "deny" | "cancel" | "open" | "watch";
 

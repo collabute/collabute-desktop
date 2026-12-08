@@ -1,4 +1,9 @@
 import { getMainLanguage } from "../../i18n";
+import {
+  MAC_CLIENT_CAPABILITY,
+  macControlAvailable,
+  type MacClientCapability,
+} from "../mac-control/availability";
 import type { VoiceTurnContext } from "../../../shared/voice-agent";
 
 export interface VoiceTurnInput {
@@ -33,15 +38,22 @@ export function voiceTurnLanguage(language: string): VoiceTurnLanguage | undefin
 /**
  * The voice-turn request body. `language` is the app's, so what the server
  * writes itself comes back in it; servers that don't know it ignore it.
+ * `clientCapabilities.mac` tells the server Flow can use this Mac's apps
+ * (macOS with the notch helper running); without it Flow gets no Mac tools.
  */
 export function voiceTurnBody(
   input: VoiceTurnInput,
-  appLanguage: string = getMainLanguage()
-): VoiceTurnInput & { language?: VoiceTurnLanguage } {
+  appLanguage: string = getMainLanguage(),
+  mac: boolean = macControlAvailable()
+): VoiceTurnInput & {
+  language?: VoiceTurnLanguage;
+  clientCapabilities?: { mac: MacClientCapability };
+} {
   const language = voiceTurnLanguage(appLanguage);
   return {
     ...input,
     audioDurationMs: Math.max(0, Math.round(input.audioDurationMs)),
     ...(language ? { language } : {}),
+    ...(mac ? { clientCapabilities: { mac: MAC_CLIENT_CAPABILITY } } : {}),
   };
 }

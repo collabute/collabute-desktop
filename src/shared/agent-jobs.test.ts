@@ -1,5 +1,26 @@
 import { describe, expect, it } from "bun:test";
-import { isActiveJob, parseAgentJob } from "./agent-jobs";
+import {
+  approvalParts,
+  approvalWithPreview,
+  isActiveJob,
+  parseAgentJob,
+} from "./agent-jobs";
+
+describe("approval previews", () => {
+  it("carries what an approval acts on with its question, and splits it again", () => {
+    expect(approvalWithPreview("Allow it?")).toBe("Allow it?");
+    expect(approvalWithPreview("Allow it?", "  ")).toBe("Allow it?");
+    const both = approvalWithPreview("Allow it?", "rm -rf build\nls");
+    expect(both).toBe("Allow it?\n\n“rm -rf build\nls”");
+    expect(approvalParts(both)).toEqual({
+      ask: "Allow it?",
+      preview: "rm -rf build\nls",
+    });
+    expect(approvalParts("Send it to Ali?")).toEqual({
+      ask: "Send it to Ali?",
+    });
+  });
+});
 
 const job = {
   id: "j1",

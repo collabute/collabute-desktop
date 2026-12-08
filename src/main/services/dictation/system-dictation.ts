@@ -87,6 +87,12 @@ import {
 } from "../voice/voice-agent-client";
 import { captureVoiceContext } from "../voice/context-snapshot";
 import {
+  heardApproval,
+  SpokenQuestions,
+  type HeardLine,
+} from "../voice/heard-decision";
+import { macActionCard } from "../voice/mac-action-card";
+import {
   currentFlowLiveConfig,
   fetchFlowLiveToken,
   reportFlowLiveUsage,
@@ -260,6 +266,8 @@ interface SystemDictationOptions {
   voiceReplies?: () => VoiceRepliesMode;
   /** Headphones or AirPods are the current output; null when unknown. */
   headphonesConnected?: () => boolean | null;
+  /** Names of the apps open now, to read app names the speech model mishears. */
+  runningApps?: () => Promise<string[]>;
 }
 
 /** A spoken conversation continues if the next request comes within this. */
@@ -318,8 +326,14 @@ export class SystemDictationController {
   private pendingConfirmation: {
     pendingId: string;
     kind: string;
+    title?: string;
+    preview?: string;
     at: number;
   } | null = null;
+  /** What Flow Live last heard the user say: their own answer to a Mac action. */
+  private liveHeard: HeardLine | null = null;
+  /** When Flow Live finished saying each question waiting on a yes. */
+  private readonly spokenQuestions = new SpokenQuestions();
   private agentTurn: AbortController | null = null;
   private agentContext: Promise<VoiceTurnContext> | null = null;
   /** An integration the last request needs, until the user decides. */
@@ -1938,7 +1952,7 @@ export class SystemDictationController {
     heard: string,
     audioDurationMs = 0
   ): Promise<void> {
-    const transcript = fixSpokenNames(heard);
+    const transcript = await this.fixNames(heard);
     // A stray word or a lone "okay" isn't a request: keep listening quietly.
     if (isStrayTurn(transcript) && !this.awaitingAnswer()) {
       this.beginAgent(true);
@@ -1946,8 +1960,13 @@ export class SystemDictationController {
     }
     let answer = classifyConfirmation(transcript);
     // Something waits on a yes and this isn't a stock "yes" / "no": read it
-    // properly ("yeah, cancel them all, they're old" is a yes).
-    const question = this.openQuestion();
+    // properly ("yeah, cancel them all, they're old" is a yes). A Mac action
+    // is read against what it does.
+    const held = this.pendingConfirmation;
+    const question =
+      held?.kind === "mac_action" && held.title && this.awaitingAnswer()
+        ? held.title
+        : this.openQuestion();
     const auth = this.options.voiceAgent;
     if (!answer && question && auth && transcript.split(/\s+/).length <= 40) {
       this.setAgentState({ kind: "working", status: tMain("Thinking…") });
@@ -2281,6 +2300,7 @@ export class SystemDictationController {
     this.mode = "agent";
     this.session = "open";
     this.live = true;
+    this.liveHeard = null;
     this.sessionStartedAt = Date.now();
     this.logLifecycle({ kind: "start", mode: "agent" });
     this.liveWorking = false;
@@ -2434,6 +2454,27 @@ export class SystemDictationController {
 
   private onLiveEvent(event: FlowLiveEvent): void {
     if (this.disposed || !this.live) return;
+    // The user's own words, kept even while Flow works: only they can approve a Mac action.
+    if (event.type === "listening") {
+      const now = Date.now();
+      // Talking over the question ends it (an empty "listening" is the
+      // cut-in): only lines that start after now can answer it.
+      this.spokenQuestions.bargeIn(now, [
+        this.pendingConfirmation,
+        this.pendingJobDecision,
+      ]);
+      const line = (event.line ?? event.transcript).trim();
+      if (line) this.liveHeard = { text: line, at: event.startedAt ?? now };
+    }
+    // And only words after Flow finished asking count as the answer.
+    if (event.type === "speaking") this.spokenQuestions.speaking(Date.now());
+    if (event.type === "spoken") {
+      this.spokenQuestions.spoken(Date.now(), [
+        this.pendingConfirmation,
+        this.pendingJobDecision,
+      ]);
+    }
+    if (event.type === "ended") this.spokenQuestions.reset();
     if (event.type === "connected") {
       this.onLiveConnected();
       return;
@@ -2500,7 +2541,7 @@ export class SystemDictationController {
       if (name === "ask_flow") {
         const request =
           typeof input.request === "string"
-            ? fixSpokenNames(input.request.trim())
+            ? await this.fixNames(input.request.trim())
             : "";
         if (!request) return flowLiveToolOutput({ error: "No request given." });
         // The rest of a request the user just cancelled (the model split it).
@@ -2515,6 +2556,35 @@ export class SystemDictationController {
     const result = this.liveQueue.then(run, run);
     this.liveQueue = result.catch(() => undefined);
     return result;
+  }
+
+  /**
+   * Names the speech model gets wrong, put right. "Cloud" only becomes
+   * Claude while the Claude app is open, so that one asks which apps are.
+   */
+  private async fixNames(text: string): Promise<string> {
+    const apps = /cloud/i.test(text)
+      ? await withTimeout(this.options.runningApps?.() ?? null, 400, [])
+      : [];
+    return fixSpokenNames(text, { runningApps: apps });
+  }
+
+  /**
+   * A finished job's line, said by the open Flow Live call in its own voice.
+   * False when there's no call, it isn't connected yet, or it's busy with a
+   * request; the line then waits like any other.
+   */
+  /** A Flow Live call is open, connected or not, busy or not. */
+  isLiveCallOpen(): boolean {
+    return !this.disposed && Boolean(this.live);
+  }
+
+  tellLive(text: string): boolean {
+    if (this.disposed || !this.live || !this.liveConnected || this.liveWorking)
+      return false;
+    if (!text.trim()) return false;
+    this.publish({ type: "live-note", text });
+    return true;
   }
 
   /** One request to Flow's agent; its answer goes back to the live model. */
@@ -2685,12 +2755,47 @@ export class SystemDictationController {
     });
   }
 
-  /** The user's yes or no to what Flow asked, passed on by the live model. */
-  private async liveAnswer(approve: boolean): Promise<string> {
+  /**
+   * The user's own yes or no to a Mac action, from what Flow Live heard them
+   * say after it finished asking; null when their words don't clearly answer
+   * (or it hasn't finished asking yet).
+   */
+  private heardAnswer(asked: object) {
+    const auth = this.options.voiceAgent;
+    // Classified against a fixed question, never the action's own title.
+    return heardApproval({
+      heard: () => this.liveHeard,
+      since: () => this.spokenQuestions.endOf(asked),
+      classify: auth
+        ? (asked, transcript) => classifyVoiceDecision(auth, asked, transcript)
+        : undefined,
+    });
+  }
+
+  /**
+   * The user's yes or no to what Flow asked, passed on by the live model.
+   * For a Mac action the model's `approve` is ignored: it hears screen text
+   * and the preview too, so only the user's own words decide.
+   */
+  private async liveAnswer(modelApprove: boolean): Promise<string> {
     const auth = this.options.voiceAgent;
     const fresh = (at: number | undefined) =>
       at !== undefined && Date.now() - at < AGENT_CONVERSATION_MS;
     const pending = this.pendingConfirmation;
+    let approve = modelApprove;
+    if (auth && pending && fresh(pending.at) && pending.kind === "mac_action") {
+      const answer = await this.heardAnswer(pending);
+      if (this.pendingConfirmation !== pending) {
+        return flowLiveToolOutput({ error: "That's no longer waiting on an answer." });
+      }
+      if (!answer) {
+        return flowLiveToolOutput({
+          result:
+            "Nothing was done: the user hasn't clearly said yes or no themselves. It's still waiting; ask them plainly.",
+        });
+      }
+      approve = answer === "yes";
+    }
     if (auth && pending && fresh(pending.at)) {
       this.pendingConfirmation = null;
       this.card = null;
@@ -2789,6 +2894,18 @@ export class SystemDictationController {
     }
     const job = this.pendingJobDecision;
     if (job && fresh(job.at)) {
+      // A job's question can be an agent's Mac action: the user's words decide, as above.
+      const answer = await this.heardAnswer(job);
+      if (this.pendingJobDecision !== job) {
+        return flowLiveToolOutput({ error: "That's no longer waiting on an answer." });
+      }
+      if (!answer) {
+        return flowLiveToolOutput({
+          result:
+            "Nothing was done: the user hasn't clearly said yes or no themselves. It's still waiting; ask them plainly.",
+        });
+      }
+      approve = answer === "yes";
       this.pendingJobDecision = null;
       this.card = null;
       this.decisionQuestion = null;
@@ -3103,6 +3220,7 @@ export class SystemDictationController {
     text: string;
     title: string;
     detail?: string;
+    preview?: string;
     decisionJobId?: string;
     openJobId?: string;
   }): boolean {
@@ -3128,6 +3246,7 @@ export class SystemDictationController {
   showJobChip(input: {
     title: string;
     detail?: string;
+    preview?: string;
     decisionJobId?: string;
   }): void {
     if (this.disposed || this.isVoiceBusy()) return;
@@ -3709,6 +3828,8 @@ function replyCard(
   if (reply.confirmation) {
     return {
       ...card,
+      // A Mac action shows what it does and, in a scrolling box, what it would type or run.
+      ...(macActionCard(reply.confirmation) ?? {}),
       actions: [
         { id: "cancel", label: tMain("Cancel"), style: "secondary" },
         { id: "confirm", label: tMain("Confirm"), style: "primary" },
@@ -3722,6 +3843,7 @@ function replyCard(
 function jobCard(input: {
   title: string;
   detail?: string;
+  preview?: string;
   decisionJobId?: string;
   openJobId?: string;
 }): Extract<NotchHudState, { kind: "speaking" }> {
@@ -3729,6 +3851,7 @@ function jobCard(input: {
     kind: "speaking",
     title: input.title,
     ...(input.detail ? { detail: input.detail } : {}),
+    ...(input.preview ? { preview: input.preview } : {}),
     ...(input.openJobId && !input.decisionJobId
       ? {
           actions: [
