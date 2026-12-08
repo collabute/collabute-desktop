@@ -891,14 +891,41 @@ export function isAiApp(front: AppIdentity): boolean {
   return AI_BUNDLES.has(bundleOf(front));
 }
 
+const YES_WORD = String.raw`(?:yes|proceed|continue|ok|okay|accept|allow|approve|always allow|always approve|allow always|don['’]t ask again|full access|trust|run|execute|bypass)`;
+const YES_QUALIFIER = String.raw`(?:once|always|anyway|all|everything|permissions|access|for (?:this|the) (?:session|chat|conversation|project|workspace|folder)|this (?:time|session|chat|conversation|project|workspace|folder|command|tool))`;
+const YES_WHOLE = new RegExp(`^${YES_WORD}(?: ${YES_QUALIFIER})?$`, "iu");
+const YES_COMMA = new RegExp(String.raw`^${YES_WORD}, \S`, "iu");
+const YES_DONT_ASK = new RegExp(
+  String.raw`^${YES_WORD}, and don['’]t ask again(?![\p{L}\p{N}_])`,
+  "iu"
+);
+
 /**
- * A button that says yes to an agent's permission prompt, also after a
- * number, bullet or symbol ("1. Yes", "❯ Yes"). In AI apps, editors and
- * terminals these are the user's to press. The notch helper keeps the same
- * list.
+ * A button that says yes to an agent's permission prompt: a short label,
+ * never the start of a longer text. After leading numbers, bullets and
+ * symbols ("1. Yes", "❯ Yes", "[Run]"): a yes word alone or with a
+ * qualifier ("Allow once", "Bypass permissions"), at most 40 characters;
+ * or "<yes word>, <at most 4 words>" within 40 characters ("Yes,
+ * proceed"); or "<yes word>, and don't ask again…" within 80. In AI apps,
+ * editors and terminals these are the user's to press. The notch helper's
+ * isPermissionLabel is the same.
  */
-export const PERMISSION_LABEL =
-  /^[^\p{L}]{0,8}(yes|proceed|continue|ok|okay|accept|allow|approve|always allow|don['’]t ask again|full access|trust|run|execute|bypass)(?![\p{L}\p{N}_])/iu;
+export function isPermissionLabel(text: string): boolean {
+  let core = text.trim().replace(/^[^\p{L}]{0,8}/u, "");
+  if (!/^\p{L}/u.test(core)) return false;
+  core = core
+    .replace(/[^\p{L}\p{N}]+$/u, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (core.length <= 40 && YES_WHOLE.test(core)) return true;
+  if (!YES_COMMA.test(core)) return false;
+  const rest = core
+    .slice(core.indexOf(",") + 1)
+    .trim()
+    .split(" ");
+  if (core.length <= 40 && rest.length <= 4) return true;
+  return core.length <= 80 && YES_DONT_ASK.test(core);
+}
 
 /**
  * Elements a click presses as a button: their own title, description or
@@ -918,7 +945,7 @@ export const BUTTON_ROLES: ReadonlySet<string> = new Set([
 
 export function permissionLabel(labels: readonly unknown[]): string | null {
   for (const label of labels) {
-    if (typeof label === "string" && PERMISSION_LABEL.test(label.trim()))
+    if (typeof label === "string" && isPermissionLabel(label))
       return label.trim().slice(0, 120);
   }
   return null;

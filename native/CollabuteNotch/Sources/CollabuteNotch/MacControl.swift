@@ -85,12 +85,16 @@ extension AXBridge {
         let root = AXUIElementCreateApplication(pid_t(pid))
         AXUIElementSetMessagingTimeout(root, 1)
         if let app = NSRunningApplication(processIdentifier: pid_t(pid)) { enableWebContent(app) }
-        let windows = Array(((attribute(root, kAXWindowsAttribute) as? [AXUIElement]) ?? []).prefix(8))
-        let read: (AXUIElement) -> NodeInfo<AXUIElement> = { node in self.nodeInfo(node) }
         func answer(_ scan: PromptScan) -> [String: Any] {
             if scan.cancelled { return fail("CANCELLED", "Stopped: the call ran out of time.") }
             return ["ok": true, "prompt": scan.prompt, "complete": scan.complete, "label": scan.label, "labels": scan.labels, "text": scan.text]
         }
+        var list: AnyObject?
+        let status = AXUIElementCopyAttributeValue(root, kAXWindowsAttribute as CFString, &list)
+        // Windows that couldn't be read may hold a prompt.
+        guard let all = Self.windowList(status, list) else { return answer(PromptScan(complete: false)) }
+        let windows = Array(all.prefix(8))
+        let read: (AXUIElement) -> NodeInfo<AXUIElement> = { node in self.nodeInfo(node) }
         var panels: [AXUIElement] = []
         for window in windows {
             let subrole = string(window, kAXSubroleAttribute) ?? ""
@@ -111,6 +115,19 @@ extension AXBridge {
         return answer(Self.scanForPrompt(roots, read: read, budget: &budget) { self.cancelled.contains(token) })
     }
 
+    /// The app's windows, or nil when the list couldn't be read (an error or
+    /// a timeout, not an app with no windows).
+    static func windowList(_ status: AXError, _ value: AnyObject?) -> [AXUIElement]? {
+        if status == .noValue { return [] }
+        guard status == .success else { return nil }
+        return (value as? [AXUIElement]) ?? []
+    }
+
+    /// Whether a read failed or timed out, rather than finding nothing there.
+    static func readFailed(_ status: AXError) -> Bool {
+        ![.success, .noValue, .attributeUnsupported, .actionUnsupported, .notImplemented, .parameterizedAttributeUnsupported].contains(status)
+    }
+
     /// Windows that float over the app's own: inspectors, palettes, panels.
     static let panelSubroles: Set<String> = ["AXFloatingWindow", "AXSystemFloatingWindow"]
 
@@ -126,6 +143,8 @@ extension AXBridge {
         var canPress = false
         var parent: Node?
         var children: [Node] = []
+        /// A read failed or timed out: what's there is unknown.
+        var failed = false
     }
 
     struct PromptScan: Equatable {
@@ -154,15 +173,22 @@ extension AXBridge {
         var contexts: [Node] = []
         var stack: [(node: Node, depth: Int, clip: CGRect?, parent: Node?, grand: Node?)] = roots.reversed().map { ($0, 0, nil, nil, nil) }
         var outOfBudget = false
+        var failed = false
         func spend() -> Bool {
             if budget.spend() { return true }
             outOfBudget = true
             return false
         }
+        // Any read that failed or timed out leaves the scan incomplete.
+        func tracked(_ node: Node) -> NodeInfo<Node> {
+            let info = read(node)
+            if info.failed { failed = true }
+            return info
+        }
         while let (node, depth, clip, parent, grand) = stack.popLast() {
             if cancelled() { return PromptScan(cancelled: true) }
             guard spend() else { break }
-            let info = read(node)
+            let info = tracked(node)
             // Hidden parts of the window ask nothing.
             if info.hidden { continue }
             let rect = info.frame.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
@@ -174,7 +200,7 @@ extension AXBridge {
                 continue
             }
             if rect != nil, buttonRoles.contains(info.role) || info.canPress {
-                let yes = yesWords(node, info, read: read, spend: spend).filter(isPermissionLabel)
+                let yes = yesWords(node, info, read: tracked, spend: spend).filter(isPermissionLabel)
                 if !yes.isEmpty {
                     scan.prompt = true
                     if scan.label.isEmpty { scan.label = yes[0] }
@@ -194,35 +220,44 @@ extension AXBridge {
             var indices = Array(info.children.indices)
             if let inner, info.children.count >= 64 {
                 indices = visibleChildren(info.children.count, clip: inner) { index in
-                    spend() ? read(info.children[index]).frame : nil
+                    spend() ? tracked(info.children[index]).frame : nil
                 }
             }
             // Pushed in order, popped last-first: newest (bottom) content first.
             for index in indices { stack.append((info.children[index], depth + 1, inner, node, parent)) }
         }
-        scan.complete = !outOfBudget
         var texts: [String] = []
         for context in contexts.prefix(3) {
-            let found = promptIn(context, title: "", read: read)
+            let found = promptIn(context, title: "", read: tracked)
             scan.labels += found.labels
             if !found.text.isEmpty { texts.append(found.text) }
         }
+        scan.complete = !outOfBudget && !failed
         scan.labels = normalized(scan.labels)
-        scan.text = String(texts.joined(separator: " | ").prefix(400))
+        scan.text = String(texts.joined(separator: " | ").prefix(6_000))
         return scan
     }
 
     /// The rows of a long list (`count` children) that can be inside `clip`.
     /// A list's rows run top to bottom (or bottom to top), so a binary search
     /// over a few frames finds them, and scrolled-off rows are never read.
-    /// All rows when frames are missing or out of order; the first 2 and
-    /// last 8 always stay (overlays and composers often come last).
+    /// All rows when frames are missing or out of order: every row read
+    /// must run in the chosen direction, and the kept rows must reach the
+    /// clip's top and bottom. The first 2 and last 8 always stay (overlays
+    /// and composers often come last).
     static func visibleChildren(_ count: Int, clip: CGRect, frameOf: (Int) -> CGRect?) -> [Int] {
         let all = Array(0..<count)
         guard count >= 64, let first = frameOf(0), let last = frameOf(count - 1), first.midY != last.midY else { return all }
         let downward = first.midY < last.midY
+        // Every row read, by its place from the top.
+        var probes: [Int: CGRect] = [downward ? 0 : count - 1: first, downward ? count - 1 : 0: last]
         // The k-th row from the top.
-        func at(_ k: Int) -> CGRect? { frameOf(downward ? k : count - 1 - k) }
+        func at(_ k: Int) -> CGRect? {
+            if let known = probes[k] { return known }
+            let rect = frameOf(downward ? k : count - 1 - k)
+            if let rect { probes[k] = rect }
+            return rect
+        }
         // The first row from the top for which `past` holds.
         func search(_ past: (CGRect) -> Bool) -> Int? {
             var low = 0
@@ -235,7 +270,17 @@ extension AXBridge {
             return low
         }
         guard let start = search({ $0.maxY > clip.minY }), let end = search({ $0.minY >= clip.maxY }), start <= end else { return all }
-        var kept = Set((max(0, start - 1)..<min(count, end + 1)).map { downward ? $0 : count - 1 - $0 })
+        let top = max(0, start - 1)
+        let bottom = min(count - 1, end)
+        // The kept rows reach the clip's edges (or the list's own ends).
+        guard let topRect = at(top), let bottomRect = at(bottom),
+              top == 0 || topRect.minY <= clip.minY,
+              bottom == count - 1 || bottomRect.maxY >= clip.maxY
+        else { return all }
+        // And every row read runs top to bottom in that order.
+        let ordered = probes.keys.sorted().map { probes[$0]! }
+        for (above, below) in zip(ordered, ordered.dropFirst()) where above.minY > below.minY { return all }
+        var kept = Set((top...bottom).map { downward ? $0 : count - 1 - $0 })
         kept.formUnion(0..<min(2, count))
         kept.formUnion(max(0, count - 8)..<count)
         return kept.sorted()
@@ -286,7 +331,7 @@ extension AXBridge {
             queue += info.children
         }
         scan.labels = normalized(scan.labels)
-        scan.text = String(words.map(collapsed).filter { !$0.isEmpty }.joined(separator: " ").prefix(300))
+        scan.text = String(words.map(collapsed).filter { !$0.isEmpty }.joined(separator: " ").prefix(2_000))
         return scan
     }
 
@@ -318,11 +363,28 @@ extension AXBridge {
     /// hidden flag, frame, parent and children in one round trip, a static
     /// text's words, and whether it can be pressed.
     func nodeInfo(_ node: AXUIElement) -> NodeInfo<AXUIElement> {
-        let values = attributes(node, [
+        let names = [
             kAXRoleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, "AXPlaceholderValue", kAXHelpAttribute,
             kAXHiddenAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXParentAttribute, kAXChildrenAttribute,
-        ])
+        ] as [String]
         var info = NodeInfo<AXUIElement>()
+        var values: [String: AnyObject] = [:]
+        var list: CFArray?
+        let status = AXUIElementCopyMultipleAttributeValues(node, names as CFArray, AXCopyMultipleAttributeOptions(rawValue: 0), &list)
+        if status != .success { info.failed = true }
+        if let read = list as? [AnyObject], read.count == names.count {
+            for (name, value) in zip(names, read) {
+                // A missing attribute comes back as an error value; a timeout there is a failed read.
+                if CFGetTypeID(value) == AXValueGetTypeID(), AXValueGetType(value as! AXValue) == .axError {
+                    var error = AXError.success
+                    if AXValueGetValue(value as! AXValue, .axError, &error), Self.readFailed(error) { info.failed = true }
+                    continue
+                }
+                values[name] = value
+            }
+        } else {
+            info.failed = true
+        }
         info.role = Self.text(values[kAXRoleAttribute]) ?? ""
         info.label = [kAXTitleAttribute, kAXDescriptionAttribute, "AXPlaceholderValue", kAXHelpAttribute]
             .lazy.compactMap { Self.text(values[$0]) }.first ?? ""
@@ -336,9 +398,17 @@ extension AXBridge {
         }
         info.parent = values[kAXParentAttribute].map { $0 as! AXUIElement }
         info.children = (values[kAXChildrenAttribute] as? [AXUIElement]) ?? []
-        if info.role == "AXStaticText", let value = string(node, kAXValueAttribute) { info.value = String(value.prefix(300)) }
+        if info.role == "AXStaticText" {
+            var value: AnyObject?
+            let status = AXUIElementCopyAttributeValue(node, kAXValueAttribute as CFString, &value)
+            if Self.readFailed(status) { info.failed = true }
+            if let text = Self.text(value) { info.value = String(text.prefix(2_000)) }
+        }
         if !Self.neverPressed.contains(info.role), !Self.textRoles.contains(info.role) {
-            info.canPress = actions(node).contains(kAXPressAction as String)
+            var names: CFArray?
+            let status = AXUIElementCopyActionNames(node, &names)
+            if Self.readFailed(status) { info.failed = true }
+            info.canPress = ((names as? [String]) ?? []).contains(kAXPressAction as String)
         }
         return info
     }
@@ -390,13 +460,30 @@ extension AXBridge {
         Self.pressLabels(element) { nodeInfo($0) }
     }
 
-    /// A yes to a permission prompt. Keep in step with PERMISSION_LABEL in rails.ts.
+    static let yesWord = #"(?:yes|proceed|continue|ok|okay|accept|allow|approve|always allow|always approve|allow always|don['’]t ask again|full access|trust|run|execute|bypass)"#
+    static let yesQualifier = #"(?:once|always|anyway|all|everything|permissions|access|for (?:this|the) (?:session|chat|conversation|project|workspace|folder)|this (?:time|session|chat|conversation|project|workspace|folder|command|tool))"#
+
+    /// A yes to a permission prompt: a short label, never the start of a
+    /// longer text. After leading numbers, bullets and symbols ("1. Yes",
+    /// "❯ Yes", "[Run]"): a yes word alone or with a qualifier ("Allow
+    /// once", "Bypass permissions"), at most 40 characters; or "<yes word>,
+    /// <at most 4 words>" within 40 characters ("Yes, proceed"); or "<yes
+    /// word>, and don't ask again…" within 80. Keep in step with
+    /// isPermissionLabel in rails.ts.
     static func isPermissionLabel(_ text: String) -> Bool {
-        let label = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return label.range(
-            of: #"^[^\p{L}]{0,8}(yes|proceed|continue|ok|okay|accept|allow|approve|always allow|don['’]t ask again|full access|trust|run|execute|bypass)(?![\p{L}\p{N}_])"#,
-            options: [.regularExpression, .caseInsensitive]
-        ) != nil
+        func matches(_ text: String, _ pattern: String) -> Bool {
+            text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+        }
+        var core = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: #"^[^\p{L}]{0,8}"#, with: "", options: .regularExpression)
+        guard matches(core, #"^\p{L}"#) else { return false }
+        core = collapsed(core.replacingOccurrences(of: #"[^\p{L}\p{N}]+$"#, with: "", options: .regularExpression))
+        let length = core.utf16.count
+        if length <= 40, matches(core, "^" + yesWord + "(?: " + yesQualifier + ")?$") { return true }
+        guard matches(core, "^" + yesWord + ", \\S"), let comma = core.firstIndex(of: ",") else { return false }
+        let rest = core[core.index(after: comma)...].split(separator: " ")
+        if length <= 40, rest.count <= 4 { return true }
+        return length <= 80 && matches(core, "^" + yesWord + #", and don['’]t ask again(?![\p{L}\p{N}_])"#)
     }
 
     /// A scan's limit: so many elements, or so long, whichever comes first.

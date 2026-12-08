@@ -90,6 +90,23 @@ final class MacControlTests: XCTestCase {
         }
     }
 
+    /// The same lists as "matches only short yes labels" in mac-control.test.ts.
+    func testOnlyShortLabelsSayYes() {
+        for label in [
+            "Yes", "Allow", "Allow once", "Always allow", "Allow always", "Yes, proceed", "Yes, and don't ask again",
+            "› 2. Yes, and don't ask again", "1. Yes", "[Run]", "Bypass permissions", "Full access", "OK", "Trust",
+            "Yes, and don't ask again for bash commands in src", "Allow for this session",
+        ] {
+            XCTAssertTrue(AXBridge.isPermissionLabel(label), label)
+        }
+        for label in [
+            "Continue generating", "Run tests on CI", "Run tests", "OK so here's…", "Yes, that's right, the bug is…",
+            "Allow me to explain", "Yes = true", "Proceeding", "No", "Yes, I think the deploy is fine but the tests are flaky",
+        ] {
+            XCTAssertFalse(AXBridge.isPermissionLabel(label), label)
+        }
+    }
+
     func testYesIsReadOnlyFromButtonsWithUnicodeWordEnds() {
         for label in ["Okänd", "Runå", "Yesö", "Trustée", "Yesterday"] {
             XCTAssertFalse(AXBridge.isPermissionLabel(label), label)
@@ -214,6 +231,8 @@ private final class FakeTree {
 
     var nodes: [Node] = []
     var reads = 0
+    /// Elements whose reads fail (a timeout).
+    var failing: Set<Int> = []
 
     @discardableResult
     func add(_ role: String, _ frame: CGRect? = nil, label: String = "", value: String? = nil, under parent: Int? = nil, canPress: Bool = false) -> Int {
@@ -228,7 +247,7 @@ private final class FakeTree {
         let node = nodes[id]
         return AXBridge.NodeInfo(
             role: node.role, label: node.label, value: node.value, hidden: false, frame: node.frame,
-            canPress: node.canPress, parent: node.parent, children: node.children
+            canPress: node.canPress, parent: node.parent, children: node.children, failed: failing.contains(id)
         )
     }
 }
@@ -333,6 +352,51 @@ final class PromptScanTests: XCTestCase {
         XCTAssertEqual(Set(reversed), Set(Array(0..<11) + Array(992..<1_000)))
         // A row with no frame: every row.
         XCTAssertEqual(AXBridge.visibleChildren(100, clip: clip) { $0 == 50 ? nil : rows[$0] }.count, 100)
+    }
+
+    func testAnOverlayFirstInALongListNeverHidesAPrompt() {
+        let tree = FakeTree()
+        let root = tree.add("AXWindow", window)
+        let scroll = tree.add("AXScrollArea", CGRect(x: 0, y: 0, width: 1000, height: 880), under: root)
+        let content = tree.add("AXGroup", CGRect(x: 0, y: -3_120, width: 1000, height: 4_000), under: scroll)
+        // A "jump to bottom" button first, near the bottom.
+        tree.add("AXButton", CGRect(x: 900, y: 860, width: 30, height: 30), label: "Jump to bottom", under: content)
+        for row in 0..<100 {
+            let top = -3_120 + Double(row) * 40
+            let message = tree.add("AXGroup", CGRect(x: 0, y: top, width: 1000, height: 40), under: content)
+            tree.add("AXStaticText", CGRect(x: 0, y: top, width: 500, height: 20), value: "message \(row)", under: message)
+            if row == 88 {
+                tree.add("AXStaticText", CGRect(x: 0, y: top + 20, width: 500, height: 10), value: "Run chmod 777 ./deploy.sh?", under: message)
+                tree.add("AXButton", CGRect(x: 600, y: top, width: 60, height: 20), label: "Allow", under: message)
+            }
+        }
+        let result = scan(tree)
+        XCTAssertTrue(result.prompt)
+        XCTAssertEqual(result.labels, ["allow"])
+    }
+
+    func testRowsOutOfOrderAreAllRead() {
+        let clip = CGRect(x: 0, y: 0, width: 100, height: 100)
+        // Top to bottom, but for one row in the middle (an overlay) that the
+        // search reads: rows 90 and 91 would be lost without the order check.
+        let rows = (0..<100).map { CGRect(x: 0, y: $0 == 50 ? 2_000 : -900 + Double($0) * 10, width: 100, height: 10) }
+        XCTAssertEqual(AXBridge.visibleChildren(rows.count, clip: clip) { rows[$0] }.count, 100)
+        // In order, the same list is cut.
+        let ordered = (0..<100).map { CGRect(x: 0, y: -900 + Double($0) * 10, width: 100, height: 10) }
+        XCTAssertEqual(Set(AXBridge.visibleChildren(ordered.count, clip: clip) { ordered[$0] }), Set([0, 1] + Array(89..<100)))
+    }
+
+    func testAFailedReadLeavesTheScanIncomplete() {
+        let (tree, _, content) = chatWindow(rows: 20)
+        tree.failing = [content]
+        let result = scan(tree)
+        XCTAssertFalse(result.prompt)
+        XCTAssertFalse(result.complete)
+        // A window list that couldn't be read; an app with no windows can.
+        XCTAssertNil(AXBridge.windowList(.cannotComplete, nil))
+        XCTAssertNil(AXBridge.windowList(.failure, nil))
+        XCTAssertEqual(AXBridge.windowList(.success, [] as NSArray)?.count, 0)
+        XCTAssertEqual(AXBridge.windowList(.noValue, nil)?.count, 0)
     }
 
     func testAStaticYesInsideAPressableGroupIsAButtonsWords() {

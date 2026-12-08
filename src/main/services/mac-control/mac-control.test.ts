@@ -26,6 +26,7 @@ import {
   BUTTON_ROLES,
   commitLabel,
   isAiApp,
+  isPermissionLabel,
   isCodeEditor,
   isEditable,
   isFreeApp,
@@ -3081,7 +3082,7 @@ describe("AI apps: prompts are free, answers to their agents aren't", () => {
     );
     expect(isAiApp({ app: "", bundleId: "com.apple.Notes" })).toBe(false);
     expect(isShortAnswer("Fix it")).toBe(false);
-    expect(permissionLabel(["Run tests"])).toBe("Run tests");
+    expect(permissionLabel(["Run tests"])).toBeNull();
   });
 });
 
@@ -3536,34 +3537,94 @@ describe("approvals that survive a changing scan, and labels only from buttons",
     expect(mac.acted()).toEqual(["screenshot"]);
   });
 
-  it("keeps a yes through a prompt's timer, never through another prompt", async () => {
+  it("asks again when any of the prompt's words change, digits too", async () => {
     let scan: Body = {
       ok: true,
       prompt: true,
       complete: false,
       label: "Yes",
       labels: ["Yes"],
-      text: "Allow Bash npm test? (running 12s)",
+      text: "Allow Bash chmod 644 ./deploy.sh? (running 12s)",
     };
     const mac = fakeMac({ prompt_visible: () => scan });
     mac.setFront(conductor);
     const args = { text: "1" };
     await mac.control.call("mac_type", args, { callId: "t1" });
-    // Only the timer moved, and the scan finished this time: the same prompt.
+    // Another mode: never answered by that yes.
+    scan = { ...scan, text: "Allow Bash chmod 777 ./deploy.sh? (running 12s)" };
+    expect(
+      errorOf(
+        await mac.control.call("mac_type", args, {
+          callId: "t1",
+          approved: true,
+        })
+      )?.code
+    ).toBe("TARGET_CHANGED");
+    // A ticking timer asks again too: it fails safe.
+    await mac.control.call("mac_type", args, { callId: "t2" });
+    scan = { ...scan, text: "Allow Bash chmod 777 ./deploy.sh? (running 13s)" };
+    expect(
+      errorOf(
+        await mac.control.call("mac_type", args, {
+          callId: "t2",
+          approved: true,
+        })
+      )?.code
+    ).toBe("TARGET_CHANGED");
+    // The same words (case and spacing aside), and a scan that finished
+    // this time: the same prompt.
+    await mac.control.call("mac_type", args, { callId: "t3" });
     scan = {
       ...scan,
       complete: true,
-      text: "Allow Bash npm test? (running 13s)",
+      text: "allow bash  chmod 777 ./deploy.sh?\n(running 13s)",
     };
     expect(
       (
         await mac.control.call("mac_type", args, {
-          callId: "t1",
+          callId: "t3",
           approved: true,
         })
       ).ok
     ).toBe(true);
     expect(mac.acted()).toEqual(["type"]);
+  });
+
+  it("matches only short yes labels, the same as the helper", () => {
+    for (const label of [
+      "Yes",
+      "Allow",
+      "Allow once",
+      "Always allow",
+      "Allow always",
+      "Yes, proceed",
+      "Yes, and don't ask again",
+      "› 2. Yes, and don't ask again",
+      "1. Yes",
+      "[Run]",
+      "Bypass permissions",
+      "Full access",
+      "OK",
+      "Trust",
+      "Yes, and don't ask again for bash commands in src",
+      "Allow for this session",
+    ]) {
+      expect(isPermissionLabel(label)).toBe(true);
+    }
+    for (const label of [
+      "Continue generating",
+      "Run tests on CI",
+      "Run tests",
+      "OK so here's…",
+      "Yes, that's right, the bug is…",
+      "Allow me to explain",
+      "Yes = true",
+      "Proceeding",
+      "No",
+      "Yes, I think the deploy is fine but the tests are flaky",
+    ]) {
+      expect(isPermissionLabel(label)).toBe(false);
+    }
   });
 
   it("binds an approved yes click to the prompt it answers", async () => {
@@ -3604,14 +3665,24 @@ describe("approvals that survive a changing scan, and labels only from buttons",
         })
       )?.code
     ).toBe("TARGET_CHANGED");
-    // The same prompt, its timer moved: pressed.
-    scan = { ...scan, text: "Allow Read src/app.ts? 3s" };
+    // Only a digit changed: another prompt too.
+    scan = { ...scan, text: "Allow Bash chmod 644 ./deploy.sh" };
     await mac.control.call("mac_click", args, { callId: "k2" });
-    scan = { ...scan, text: "Allow Read src/app.ts? 9s" };
+    scan = { ...scan, text: "Allow Bash chmod 777 ./deploy.sh" };
+    expect(
+      errorOf(
+        await mac.control.call("mac_click", args, {
+          callId: "k2",
+          approved: true,
+        })
+      )?.code
+    ).toBe("TARGET_CHANGED");
+    // The same prompt: pressed.
+    await mac.control.call("mac_click", args, { callId: "k3" });
     expect(
       (
         await mac.control.call("mac_click", args, {
-          callId: "k2",
+          callId: "k3",
           approved: true,
         })
       ).ok

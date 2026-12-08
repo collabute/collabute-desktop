@@ -257,19 +257,15 @@ const promptLabels = (value: unknown): string[] =>
       )
     ),
   ].sort();
-/**
- * A prompt's words as the same text each time: digits (timers, counts)
- * dropped, spaces collapsed, lowercased, the first 200 characters.
- */
-const promptText = (value: unknown): string =>
-  str(value)
-    .replace(/\p{N}+/gu, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase()
-    .slice(0, 200);
 const sha256 = (text: string) =>
   createHash("sha256").update(text).digest("hex");
+/**
+ * A prompt's words, all of them, as the same hash each time they read the
+ * same: lowercased, spaces collapsed. Digits stay, so "chmod 644" and
+ * "chmod 777" differ (and a ticking timer asks again).
+ */
+const promptText = (value: unknown): string =>
+  sha256(str(value).replace(/\s+/g, " ").trim().toLowerCase());
 
 /** JSON with sorted keys, so the same arguments always compare equal. */
 export function stableJson(value: unknown): string {
