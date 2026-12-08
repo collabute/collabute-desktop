@@ -114,24 +114,18 @@ export class ChatClient {
     // Add file parts
     parts.push(...fileParts);
 
-    // Build request body
+    const zone = deviceTimeZone();
+    // Build request body (spread request so selection and future fields are preserved)
     const body = {
+      ...(zone ? { timezone: zone } : {}),
+      ...request,
       message: request.message || "",
       parts,
-      conversationId: request.conversationId,
-      meetingId: request.meetingId,
-      scheduleId: request.scheduleId,
-      providerType: request.providerType,
-      providerContext: request.providerContext,
-      history: request.history,
-      retrieval: request.retrieval,
-      documentContext: request.documentContext,
-      clientCapabilities: request.clientCapabilities,
     };
 
     const response = await fetch(url, {
       method: "POST",
-      headers: this.headers,
+      headers: zone ? { ...this.headers, [TIME_ZONE_HEADER]: zone } : this.headers,
       body: JSON.stringify(body),
       signal,
     });
