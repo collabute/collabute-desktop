@@ -29,13 +29,29 @@ export class LineStarts {
     }
   }
 
-  /** A line's transcript is done: when it started (now, if no start was seen). */
+  /**
+   * A line's transcript is done: when it started. Paired by item id; if the
+   * ids don't match (or the transcript has none), the oldest start still
+   * waiting, and only with none at all, now. An older start only makes a
+   * line count less, never more.
+   */
   finished(now: number, itemId = ""): number {
     const paired = itemId ? this.byItem.get(itemId) : undefined;
-    if (itemId) this.byItem.delete(itemId);
-    const at = paired ?? this.unpaired ?? now;
-    if (paired === undefined) this.unpaired = null;
-    return at;
+    if (paired !== undefined) {
+      this.byItem.delete(itemId);
+      return paired;
+    }
+    if (this.unpaired !== null) {
+      const at = this.unpaired;
+      this.unpaired = null;
+      return at;
+    }
+    const oldest = this.byItem.entries().next().value;
+    if (oldest) {
+      this.byItem.delete(oldest[0]);
+      return oldest[1];
+    }
+    return now;
   }
 
   /** The speech had no words (a cough, a noise): forget when it started. */

@@ -41,4 +41,15 @@ describe("LineStarts", () => {
     lines.began(500);
     expect(lines.finished(700)).toBe(500);
   });
+
+  it("falls back to the oldest start waiting when item ids don't match", () => {
+    const lines = new LineStarts();
+    lines.began(100, "item-a");
+    // The transcript names another item, or none: still dated 100, not now.
+    expect(lines.finished(900, "item-b")).toBe(100);
+    lines.began(200, "item-c");
+    expect(lines.finished(950)).toBe(200);
+    // Nothing waiting: now.
+    expect(lines.finished(990, "item-d")).toBe(990);
+  });
 });

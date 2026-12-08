@@ -90,6 +90,16 @@ final class MacControlTests: XCTestCase {
         }
     }
 
+    func testYesIsReadOnlyFromButtonsWithUnicodeWordEnds() {
+        for label in ["Okänd", "Runå", "Yesö", "Trustée", "Yesterday"] {
+            XCTAssertFalse(AXBridge.isPermissionLabel(label), label)
+        }
+        XCTAssertTrue(AXBridge.isPermissionLabel("Yes, and don't ask again"))
+        // The same roles as BUTTON_ROLES in rails.ts.
+        XCTAssertEqual(AXBridge.buttonRoles, ["AXButton", "AXMenuItem", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXRadioButton", "AXLink"])
+        XCTAssertFalse(AXBridge.buttonRoles.contains("AXStaticText"))
+    }
+
     func testPromptScansStopAtTheirBudget() {
         let start = Date()
         var budget = AXBridge.ScanBudget(nodes: 2, seconds: 0.3, now: start)

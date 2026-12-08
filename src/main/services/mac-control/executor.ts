@@ -9,6 +9,7 @@ import {
 } from "./catalogue";
 import { ESCAPE_KEY, parseKeySequence, planStrokes } from "./keys";
 import {
+  BUTTON_ROLES,
   commitLabel,
   dragHold,
   FINDER_BUNDLE,
@@ -160,6 +161,40 @@ export function textPreview(text: string, whole = false): string {
   });
 }
 
+/** The "… (+N more characters)" a capped preview ends with. */
+const CAPPED_TAIL = /… \(\+\d+ more characters\)$/;
+
+/**
+ * What one approval shows for all of a call's reasons: each distinct
+ * preview once, a capped one dropped when a whole one carries the same
+ * text. Never cut: too long to show whole is refused.
+ */
+export function approvalPreview(
+  holds: ReadonlyArray<{ preview?: string }>
+): string | undefined {
+  const previews = [
+    ...new Set(holds.flatMap((hold) => (hold.preview ? [hold.preview] : []))),
+  ];
+  const kept = previews.filter((preview) => {
+    const body = preview.replace(CAPPED_TAIL, "");
+    return !previews.some(
+      (other) =>
+        other !== preview &&
+        other.length > body.length &&
+        other.startsWith(body)
+    );
+  });
+  if (kept.length === 0) return undefined;
+  const joined = kept.join("\n\n");
+  if (joined.length > PREVIEW_MAX) {
+    refuse(
+      "INVALID_ARGS",
+      `That's too long to show for approval (${joined.length} characters as shown, at most ${PREVIEW_MAX}). Split it.`
+    );
+  }
+  return joined;
+}
+
 /** Tools that don't need Accessibility (screenshots need Screen Recording instead). */
 const WITHOUT_ACCESSIBILITY = new Set<MacToolName>([
   "mac_apps",
@@ -189,7 +224,11 @@ const needsApproval = (
 /** An early end to a call, carried up to the queue. */
 class Refusal extends Error {
   constructor(readonly response: MacControlResponse) {
-    super("refused");
+    super(
+      response.ok
+        ? "refused"
+        : `${response.error.code}: ${response.error.message}`
+    );
   }
 }
 
@@ -257,7 +296,10 @@ type Held = {
   tool: MacToolName;
   argsKey: string;
   session: string;
-  fingerprint: string;
+  /** Why it was held, as shown to the user (one key per reason). */
+  reasons: string[];
+  /** What each reason acts on: app, window, element (by role, labels, place). */
+  targets: string[];
   expires: number;
 };
 
@@ -269,7 +311,17 @@ type Call = {
   /** The held call this approved one matched, until its gate checks the target. */
   held: Held | null;
   /** Why this call needs the user's OK, gathered until it first acts: one ask covers them all. */
-  holds: Array<{ title: string; target: unknown; preview?: string }>;
+  holds: Array<{
+    title: string;
+    /**
+     * A stable key for the reason. The rails' reasons follow from the
+     * arguments and target alone, so they share one key ("rail"); reasons
+     * that vary with timing (an AI app's prompt scan) have their own.
+     */
+    reason: string;
+    target: unknown;
+    preview?: string;
+  }>;
   argsKey: string;
   /** Lets the helper stop typing when the call times out. */
   token: string;
@@ -291,6 +343,8 @@ type Hit = {
   menuPath: string[];
   /** The text selected in it (what a drag from it carries). */
   selectedText: string;
+  /** The title of the button a click presses, never a value or static text. */
+  pressLabel: string;
 };
 type Focus = FocusedElement & {
   role: string;
@@ -504,18 +558,35 @@ export class MacControl {
       }
       return;
     }
-    const fingerprint = stableJson(
-      holds.map((hold) => ({ title: hold.title, target: hold.target }))
-    );
+    const reasons = [...new Set(holds.map((hold) => hold.reason))];
+    const targets = [
+      ...new Set(
+        holds.map((hold) =>
+          stableJson({ reason: hold.reason, target: hold.target })
+        )
+      ),
+    ];
     if (held) {
-      if (held.fingerprint !== fingerprint) {
+      // Bound to what it acts on: for a reason the user was shown, another
+      // window, field or item never runs.
+      const moved = holds.some(
+        (hold) =>
+          held.reasons.includes(hold.reason) &&
+          !held.targets.includes(
+            stableJson({ reason: hold.reason, target: hold.target })
+          )
+      );
+      if (moved) {
         refuse(
           "TARGET_CHANGED",
           "What this acts on changed since the user said yes (another window, field or item), so nothing was done. Look again, and ask again if it's still wanted."
         );
       }
-      return;
+      // Every reason now was shown to the user: their yes covers it.
+      if (reasons.every((reason) => held.reasons.includes(reason))) return;
+      // A reason they weren't shown: ask again, below.
     }
+    const preview = approvalPreview(holds);
     if (call.callId && isMacToolName(call.tool)) {
       const now = this.now();
       for (const [id, entry] of this.held) {
@@ -530,22 +601,13 @@ export class MacControl {
         tool: call.tool,
         argsKey: call.argsKey,
         session: call.session,
-        fingerprint,
+        reasons,
+        targets,
         expires: now + HOLD_MS,
       });
     }
     const titles = [...new Set(holds.map((hold) => hold.title))];
-    const previews = [
-      ...new Set(holds.flatMap((hold) => (hold.preview ? [hold.preview] : []))),
-    ];
-    throw new Refusal(
-      needsApproval(
-        clip(titles.join("; "), 300),
-        previews.length > 0
-          ? clip(previews.join("\n\n"), PREVIEW_MAX)
-          : undefined
-      )
-    );
+    throw new Refusal(needsApproval(clip(titles.join("; "), 300), preview));
   }
 
   /** One helper op; its error ends the call. */
@@ -569,9 +631,15 @@ export class MacControl {
     call: Call,
     title: string,
     target: unknown,
-    preview?: string
+    preview?: string,
+    reason = "rail"
   ): void {
-    call.holds.push({ title, target, ...(preview ? { preview } : {}) });
+    call.holds.push({
+      title,
+      reason,
+      target,
+      ...(preview ? { preview } : {}),
+    });
   }
 
   /** The held call an approved one answers; used up either way. */
@@ -763,6 +831,7 @@ export class MacControl {
       url: str(hit.url),
       menuPath: strings(hit.menuPath),
       selectedText: str(hit.selectedText),
+      pressLabel: str(hit.pressLabel),
     };
   }
 
@@ -781,13 +850,17 @@ export class MacControl {
     if (!isAiApp(front)) return;
     const target = { place: place(front), target: { kind: "focus", ...focus } };
     const prompt = await this.op(call, "prompt_visible", { pid: front.pid });
-    if (prompt.prompt === true) {
+    // A scan that ran out of time or elements may have missed a prompt.
+    if (prompt.prompt === true || prompt.complete === false) {
       const label = str(prompt.label);
       this.gate(
         call,
-        `Type into ${front.app} while it asks permission${label ? ` ("${clip(label, 40)}")` : ""} ${textSize(text)}`,
+        prompt.prompt === true
+          ? `Type into ${front.app} while it asks permission${label ? ` ("${clip(label, 40)}")` : ""} ${textSize(text)}`
+          : `Type into ${front.app}, which may be asking permission (its window is too large to check) ${textSize(text)}`,
         target,
-        textPreview(text)
+        textPreview(text),
+        "ai-app:permission-prompt"
       );
       return;
     }
@@ -796,7 +869,8 @@ export class MacControl {
         call,
         `Put text into ${front.app} outside its message box ${textSize(text)}`,
         target,
-        textPreview(text)
+        textPreview(text),
+        "ai-app:outside-composer"
       );
       return;
     }
@@ -1106,6 +1180,7 @@ export class MacControl {
           url: "",
           menuPath: [],
           selectedText: "",
+          pressLabel: "",
         };
     const labels = [
       ...strings(element ? [element.label, element.value] : []),
@@ -1136,7 +1211,13 @@ export class MacControl {
     // editors (the Claude Code panel in VS Code) and terminals.
     const permission =
       isAiApp(owner) || context === "runsCode" || context === "codeEditor"
-        ? permissionLabel(labels)
+        ? permissionLabel(
+            element
+              ? BUTTON_ROLES.has(str(element.role))
+                ? strings([element.label])
+                : []
+              : strings([target.pressLabel])
+          )
         : null;
     const commit =
       commitLabel(labels) ??

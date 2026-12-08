@@ -264,6 +264,10 @@ export function planStrokes(
         return risky("Return can run or accept something here");
       if (modified) return risky("a ⌘, ⌃ or ⌥ shortcut can run something here");
       if (fkey) return risky("a function key can run or debug something here");
+      // Shift+Tab switches an agent's permission mode (Claude Code); only
+      // Shift with a character key is typing.
+      if (has(stroke, KEY_FLAGS.shift) && !PRINTABLE.has(stroke.keyCode))
+        return risky("a Shift shortcut can change what an agent may do here");
     }
     if (target.context === "other") {
       if (isReturnStroke(stroke)) return risky("Return can send or confirm");

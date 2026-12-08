@@ -790,6 +790,11 @@ const RUNS_CODE_BUNDLES = new Set([
   "com.utmapp.utm",
   "com.vmware.fusion",
   "com.philandro.anydesk",
+  "com.realvnc.vncviewer",
+  "tv.parsec.www",
+  "com.microsoft.rdc.macos.beta",
+  // Chrome Remote Desktop's app shim (its Chrome app id).
+  "com.google.chrome.app.gbchcmhmhahfdphkhkmpfmihenigjmpp",
 ]);
 const RUNS_CODE_PREFIXES = [
   "dev.warp.",
@@ -799,6 +804,7 @@ const RUNS_CODE_PREFIXES = [
   "com.p5sys.jump",
   "com.teamviewer.",
   "com.edovia.screens",
+  "com.splashtop.",
 ];
 const RUNS_CODE_NAMES = new Set([
   "terminal",
@@ -830,6 +836,13 @@ const RUNS_CODE_NAMES = new Set([
   "anydesk",
   "screens",
   "screens 5",
+  "vnc viewer",
+  "realvnc viewer",
+  "parsec",
+  "splashtop business",
+  "splashtop personal",
+  "chrome remote desktop",
+  "microsoft remote desktop beta",
 ]);
 
 /** Password managers: Flow never reads, types into or clicks in them. */
@@ -885,7 +898,22 @@ export function isAiApp(front: AppIdentity): boolean {
  * list.
  */
 export const PERMISSION_LABEL =
-  /^[^\p{L}]{0,8}(yes|proceed|continue|ok|okay|accept|allow|approve|always allow|don['’]t ask again|full access|trust|run|execute|bypass)\b/iu;
+  /^[^\p{L}]{0,8}(yes|proceed|continue|ok|okay|accept|allow|approve|always allow|don['’]t ask again|full access|trust|run|execute|bypass)(?![\p{L}\p{N}_])/iu;
+
+/**
+ * Elements a click presses as a button: only their own title, description
+ * or label can be a yes (never a value or static text, like "// OK" in
+ * code). The notch helper keeps the same list.
+ */
+export const BUTTON_ROLES: ReadonlySet<string> = new Set([
+  "AXButton",
+  "AXMenuItem",
+  "AXMenuButton",
+  "AXPopUpButton",
+  "AXCheckBox",
+  "AXRadioButton",
+  "AXLink",
+]);
 
 export function permissionLabel(labels: readonly unknown[]): string | null {
   for (const label of labels) {

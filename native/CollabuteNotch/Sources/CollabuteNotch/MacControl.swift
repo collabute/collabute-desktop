@@ -60,6 +60,7 @@ extension AXBridge {
         info["found"] = true
         info["labels"] = found.labels
         info["unlabelledPress"] = found.unlabelledPress
+        if let press = pressLabel(element) { info["pressLabel"] = press }
         if let url = fileURL(element) { info["url"] = url }
         return info
     }
@@ -67,53 +68,80 @@ extension AXBridge {
     /// Whether an app is asking the user something: a real dialog or sheet,
     /// or a visible button that says yes to a permission prompt ("Allow",
     /// "Run", "1. Yes"…) in its windows. Its web content is switched on
-    /// first, so Electron apps' buttons are seen. The scan stops when the
-    /// call is cancelled, and after 1500 elements or 300 ms (`complete`
-    /// says whether it saw everything).
+    /// first, so Electron apps' buttons are seen. Dialogs and sheets are
+    /// checked first, then each window newest-first: children in reverse,
+    /// so the bottom of the window (the composer, and the prompts above it)
+    /// comes before old history. The scan stops when the call is cancelled,
+    /// and after 1500 elements or 300 ms: then `complete` is false, and the
+    /// caller treats a prompt as possibly showing.
     private func promptVisible(_ request: AXRequest) -> [String: Any] {
         guard let pid = request.int("pid"), pid > 0 else { return fail("INVALID_ARGS", "pid is needed.") }
         let token = request.string("token")
         let root = AXUIElementCreateApplication(pid_t(pid))
         AXUIElementSetMessagingTimeout(root, 1)
         if let app = NSRunningApplication(processIdentifier: pid_t(pid)) { enableWebContent(app) }
-        let windows = (attribute(root, kAXWindowsAttribute) as? [AXUIElement]) ?? []
-        for window in windows.prefix(8) {
+        let windows = Array(((attribute(root, kAXWindowsAttribute) as? [AXUIElement]) ?? []).prefix(8))
+        for window in windows {
             let subrole = string(window, kAXSubroleAttribute) ?? ""
             if ["AXDialog", "AXSystemDialog"].contains(subrole) {
                 return ["ok": true, "prompt": true, "complete": true, "label": string(window, kAXTitleAttribute) ?? "a dialog"]
             }
+            for child in (attribute(window, kAXChildrenAttribute) as? [AXUIElement]) ?? [] where string(child, kAXRoleAttribute) == "AXSheet" {
+                return ["ok": true, "prompt": true, "complete": true, "label": "a sheet"]
+            }
         }
         var budget = ScanBudget(nodes: 1_500, seconds: 0.3)
-        for window in windows.prefix(8) {
-            var queue: [(AXUIElement, Int)] = [(window, 0)]
-            var next = 0
-            while next < queue.count {
+        for window in windows {
+            var stack: [(AXUIElement, Int)] = [(window, 0)]
+            while let (node, depth) = stack.popLast() {
                 if cancelled.contains(token) { return fail("CANCELLED", "Stopped: the call ran out of time.") }
                 guard budget.spend() else { return ["ok": true, "prompt": false, "complete": false] }
-                let (node, depth) = queue[next]
-                next += 1
                 // Hidden parts of the window ask nothing.
                 if (attribute(node, kAXHiddenAttribute) as? Bool) == true { continue }
                 let role = string(node, kAXRoleAttribute) ?? ""
                 if role == "AXSheet" {
                     return ["ok": true, "prompt": true, "complete": true, "label": "a sheet"]
                 }
-                if role == "AXButton", AXBridge.isPermissionLabel(label(node)),
+                if AXBridge.buttonRoles.contains(role), AXBridge.isPermissionLabel(label(node)),
                    let rect = frame(node), rect.width > 0, rect.height > 0 {
                     return ["ok": true, "prompt": true, "complete": true, "label": label(node)]
                 }
                 guard depth < 40, let children = attribute(node, kAXChildrenAttribute) as? [AXUIElement] else { continue }
-                for child in children { queue.append((child, depth + 1)) }
+                // Pushed in order, popped last-first: newest (bottom) content first.
+                for child in children { stack.append((child, depth + 1)) }
             }
         }
         return ["ok": true, "prompt": false, "complete": true]
+    }
+
+    /// Elements a click presses as a button. Keep in step with BUTTON_ROLES in rails.ts.
+    static let buttonRoles: Set<String> = ["AXButton", "AXMenuItem", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXRadioButton", "AXLink"]
+
+    /// The title, description or label of the button a click presses (the
+    /// element or its nearest pressable ancestor), never a value or static
+    /// text: what a yes/permission check reads.
+    func pressLabel(_ element: AXUIElement) -> String? {
+        let press = kAXPressAction as String
+        var current: AXUIElement? = element
+        for _ in 0..<7 {
+            guard let node = current else { return nil }
+            let role = string(node, kAXRoleAttribute) ?? ""
+            if role == "AXWindow" || role == "AXApplication" || role == "AXWebArea" { return nil }
+            if actions(node).contains(press) {
+                guard AXBridge.buttonRoles.contains(role) else { return nil }
+                let text = label(node)
+                return text.isEmpty ? nil : String(text.prefix(200))
+            }
+            current = attribute(node, kAXParentAttribute).map { $0 as! AXUIElement }
+        }
+        return nil
     }
 
     /// A yes to a permission prompt. Keep in step with PERMISSION_LABEL in rails.ts.
     static func isPermissionLabel(_ text: String) -> Bool {
         let label = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return label.range(
-            of: #"^[^\p{L}]{0,8}(yes|proceed|continue|ok|okay|accept|allow|approve|always allow|don['’]t ask again|full access|trust|run|execute|bypass)\b"#,
+            of: #"^[^\p{L}]{0,8}(yes|proceed|continue|ok|okay|accept|allow|approve|always allow|don['’]t ask again|full access|trust|run|execute|bypass)(?![\p{L}\p{N}_])"#,
             options: [.regularExpression, .caseInsensitive]
         ) != nil
     }

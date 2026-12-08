@@ -6,6 +6,7 @@ import {
 } from "./catalogue";
 import {
   answerMacControlCall,
+  approvalPreview,
   HOLD_MS,
   MacControl,
   stableJson,
@@ -22,6 +23,7 @@ import {
   riskyStroke,
 } from "./keys";
 import {
+  BUTTON_ROLES,
   commitLabel,
   isAiApp,
   isCodeEditor,
@@ -3030,6 +3032,7 @@ describe("AI apps: prompts are free, answers to their agents aren't", () => {
         found: true,
         role: "AXButton",
         labels: [label],
+        pressLabel: label,
         app: "Conductor",
         bundleId: "com.conductor.app",
       }),
@@ -3137,7 +3140,7 @@ describe("one ask per call, permission buttons everywhere code runs, and more ap
         "Allow",
         "Trust",
       ]) {
-        hit = { labels: [label], app: appName, bundleId };
+        hit = { labels: [label], pressLabel: label, app: appName, bundleId };
         expect(await click()).toBe(`Click "${label}" in ${appName}`);
       }
     }
@@ -3248,6 +3251,203 @@ describe("one ask per call, permission buttons everywhere code runs, and more ap
     expect(MAC_TOOL_DESCRIPTIONS.mac_type).toContain("Terminals: all input");
     for (const description of Object.values(MAC_TOOL_DESCRIPTIONS)) {
       expect(description.length).toBeLessThan(450);
+    }
+  });
+});
+
+describe("approvals that survive a changing scan, and labels only from buttons", () => {
+  const conductor = app("Conductor", "com.conductor.app", 60);
+  const terminalFocus = () => ({
+    ok: true,
+    secureInput: false,
+    focusedSecure: false,
+    focusedRole: "AXTextArea",
+    focusedLabel: "Terminal 1, zsh",
+  });
+
+  it("holds when the prompt scan couldn't check the whole window", async () => {
+    const mac = fakeMac({
+      prompt_visible: () => ({ ok: true, prompt: false, complete: false }),
+    });
+    mac.setFront(conductor);
+    const held = approvalOf(
+      await mac.control.call("mac_paste", {
+        text: "Fix the failing login test and open a PR",
+        submit: true,
+      })
+    );
+    expect(held?.title).toContain("may be asking permission");
+    expect(
+      errorOf(
+        await mac.control.call("mac_type", { text: "Summarise the thread\n" })
+      )?.code
+    ).toBe("NEEDS_APPROVAL");
+    expect(mac.acted()).toEqual([]);
+  });
+
+  it("runs an approved call whose scan changed, if its reasons were shown; asks again for new ones", async () => {
+    let scan: Body = { ok: true, prompt: true, label: "Allow" };
+    const mac = fakeMac({
+      focus_info: terminalFocus,
+      prompt_visible: () => scan,
+    });
+    mac.setFront(conductor);
+    const args = { text: "carry on with the plan" };
+    const first = await mac.control.call("mac_paste", args, { callId: "p1" });
+    expect(approvalOf(first)?.title).toContain("asks permission");
+    // The prompt went away (or reads differently): what's left was shown.
+    scan = { ok: true, prompt: false, complete: true };
+    expect(
+      (
+        await mac.control.call("mac_paste", args, {
+          callId: "p1",
+          approved: true,
+        })
+      ).ok
+    ).toBe(true);
+    // A label change keeps the same reason.
+    scan = { ok: true, prompt: true, label: "Allow" };
+    await mac.control.call("mac_paste", args, { callId: "p2" });
+    scan = { ok: true, prompt: true, label: "Run" };
+    expect(
+      (
+        await mac.control.call("mac_paste", args, {
+          callId: "p2",
+          approved: true,
+        })
+      ).ok
+    ).toBe(true);
+    // A reason the user wasn't shown: asked again, then the new yes runs.
+    scan = { ok: true, prompt: false, complete: true };
+    await mac.control.call("mac_paste", args, { callId: "p3" });
+    scan = { ok: true, prompt: true, label: "Always allow" };
+    const again = await mac.control.call("mac_paste", args, {
+      callId: "p3",
+      approved: true,
+    });
+    expect(errorOf(again)?.code).toBe("NEEDS_APPROVAL");
+    expect(approvalOf(again)?.title).toContain("asks permission");
+    expect(
+      (
+        await mac.control.call("mac_paste", args, {
+          callId: "p3",
+          approved: true,
+        })
+      ).ok
+    ).toBe(true);
+    expect(mac.acted()).toEqual(["paste", "paste", "paste"]);
+    // Another field: never runs.
+    await mac.control.call("mac_paste", args, { callId: "p4" });
+    mac.setFront({ ...conductor, windowTitle: "Other workspace" });
+    expect(
+      errorOf(
+        await mac.control.call("mac_paste", args, {
+          callId: "p4",
+          approved: true,
+        })
+      )?.code
+    ).toBe("TARGET_CHANGED");
+  });
+
+  it("shows one preview, never cut", async () => {
+    const mac = fakeMac({ focus_info: terminalFocus });
+    mac.setFront(conductor);
+    const text = `echo ${"x".repeat(3_500)}`;
+    // The AI-app reason's capped preview gives way to the terminal's whole one.
+    expect(
+      approvalOf(await mac.control.call("mac_paste", { text }))?.preview
+    ).toBe(text);
+    expect(
+      approvalPreview([
+        { preview: `${"a".repeat(300)}… (+10 more characters)` },
+        { preview: "a".repeat(310) },
+        {},
+      ])
+    ).toBe("a".repeat(310));
+    expect(approvalPreview([{ preview: "one" }, { preview: "two" }])).toBe(
+      "one\n\ntwo"
+    );
+    expect(approvalPreview([{}])).toBeUndefined();
+    expect(() =>
+      approvalPreview([
+        { preview: "a".repeat(3_500) },
+        { preview: "b".repeat(3_500) },
+      ])
+    ).toThrow("INVALID_ARGS: That's too long to show for approval");
+  });
+
+  it("reads yes only from a button's own title, never code or static text", async () => {
+    let hit: Body = {};
+    const mac = fakeMac({
+      hit: () => ({ ok: true, found: true, ...hit }),
+      describe: () => ({
+        ok: true,
+        role: "AXStaticText",
+        label: "",
+        value: "200 OK",
+        app: "Code",
+        bundleId: "com.microsoft.VSCode",
+        frame: { x: 10, y: 10, width: 40, height: 20 },
+      }),
+    });
+    await mac.control.call("mac_screenshot", {});
+    const code = { app: "Code", bundleId: "com.microsoft.VSCode" };
+    for (const label of ["// OK", "200 OK", "Yes = true", "Proceeding"]) {
+      hit = { ...code, role: "AXStaticText", labels: [label] };
+      expect((await mac.control.call("mac_click", { x: 10, y: 10 })).ok).toBe(
+        true
+      );
+    }
+    hit = { ...code, role: "AXButton", labels: ["Yes"], pressLabel: "Yes" };
+    expect(
+      errorOf(await mac.control.call("mac_click", { x: 10, y: 10 }))?.code
+    ).toBe("NEEDS_APPROVAL");
+    // By ref: a static text's value isn't a yes.
+    hit = {};
+    expect((await mac.control.call("mac_click", { ref: "e1" })).ok).toBe(true);
+    expect(BUTTON_ROLES.has("AXStaticText")).toBe(false);
+    expect(BUTTON_ROLES.has("AXButton")).toBe(true);
+    // Word ends match the helper's for non-ASCII letters too.
+    for (const label of ["Okänd", "Runå", "Yesö", "Trustée"]) {
+      expect(permissionLabel([label])).toBeNull();
+    }
+  });
+
+  it("holds Shift shortcuts in code editors, not Shift typing", () => {
+    const risky = (keys: string) =>
+      riskyStroke(parseKeySequence(keys)!, {
+        context: "codeEditor",
+        editable: true,
+      });
+    for (const keys of [
+      "shift+tab",
+      "shift+down",
+      "shift+escape",
+      "shift+f5",
+    ]) {
+      expect(risky(keys)).not.toBeNull();
+    }
+    expect(risky("shift+tab")).toBe(
+      "a Shift shortcut can change what an agent may do here"
+    );
+    for (const keys of ["shift+a", "shift+1", "shift+/"]) {
+      expect(risky(keys)).toBeNull();
+    }
+  });
+
+  it("knows more remote desktops", () => {
+    for (const bundleId of [
+      "com.realvnc.vncviewer",
+      "tv.parsec.www",
+      "com.splashtop.Splashtop-Business",
+      "com.splashtop.Splashtop-Personal",
+      "com.google.Chrome.app.gbchcmhmhahfdphkhkmpfmihenigjmpp",
+      "com.microsoft.rdc.macos.beta",
+    ]) {
+      expect(keyContext({ app: "", bundleId })).toBe("runsCode");
+    }
+    for (const name of ["VNC Viewer", "Parsec", "Chrome Remote Desktop"]) {
+      expect(isRunsCodeApp({ app: name })).toBe(true);
     }
   });
 });
