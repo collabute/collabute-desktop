@@ -41,7 +41,7 @@ export const FEATURE_INTROS: FeatureIntro[] = [
       {
         title: t("Flow"),
         description: t(
-          "Double-tap ⌘, say it, and it’s typed where your cursor is."
+          "Double-tap ⌃, say it, and it’s typed where your cursor is."
         ),
         image: "2026.41-flow-1.png",
       },

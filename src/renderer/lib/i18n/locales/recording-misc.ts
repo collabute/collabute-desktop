@@ -104,10 +104,6 @@ export default defineTranslations({
   "Saved to memory": { fa: "در حافظه ذخیره شد", ar: "تم الحفظ في الذاكرة" },
 
   // Dictation overlay
-  "Tap ⌘ once to finish": {
-    fa: "برای پایان یک بار ⌘ را بزنید",
-    ar: "انقر ⌘ مرة للإنهاء",
-  },
   Listening: { fa: "در حال گوش دادن", ar: "يستمع" },
   "Finishing…": { fa: "در حال پایان…", ar: "جارٍ الإنهاء…" },
   "Start speaking": { fa: "صحبت کنید", ar: "ابدأ الكلام" },
@@ -416,9 +412,9 @@ export default defineTranslations({
       ar: "إملاء في أي مكان على Mac، وتتبّع كل اجتماع حتى ما أنجزه.",
     },
   Flow: { fa: "Flow", ar: "Flow" },
-  "Double-tap ⌘, say it, and it’s typed where your cursor is.": {
-    fa: "دو بار ⌘ را بزنید، بگویید، و همان جایی که مکان‌نماست تایپ می‌شود.",
-    ar: "انقر ⌘ مرتين، وقلها، فتُكتب حيث المؤشر.",
+  "Double-tap ⌃, say it, and it’s typed where your cursor is.": {
+    fa: "دو بار ⌃ را بزنید، بگویید، و همان جایی که مکان‌نماست تایپ می‌شود.",
+    ar: "انقر ⌃ مرتين، وقلها، فتُكتب حيث المؤشر.",
   },
   "Messy in, clean out": {
     fa: "نامرتب بگویید، مرتب تحویل بگیرید",

@@ -81,9 +81,7 @@ export function DictationOverlay() {
   const [leaving, setLeaving] = useState(false);
   // Main sends the real hint with each start; this only covers the first frame.
   const [finishHint, setFinishHint] = useState(() =>
-    isWindowsPlatform()
-      ? t("Tap {key} once to finish", { key: "Ctrl" })
-      : t("Tap ⌘ once to finish")
+    t("Tap {key} once to finish", { key: isWindowsPlatform() ? "Ctrl" : "⌃" })
   );
   const reduceMotion = prefersReducedMotion();
   const leaveTimerRef = useRef(0);
