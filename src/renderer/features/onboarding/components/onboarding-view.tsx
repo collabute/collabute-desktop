@@ -1,6 +1,6 @@
 import { useState, useCallback } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { OnboardingForm } from "./onboarding-form";
+import { OnboardingForm, type OnboardingFormData } from "./onboarding-form";
 import { MemoryPreviewCard } from "./memory-preview-card";
 import { VoiceSetupStep } from "./voice-setup-step";
 import {
@@ -10,6 +10,10 @@ import {
 } from "./welcome-tour-step";
 import { REVEAL } from "../lib/motion";
 import {
+  heardAboutEventProperties,
+  type HeardAboutAnswer,
+} from "../lib/heard-about";
+import {
   OnboardingHeadline,
   OnboardingShell,
   SceneNote,
@@ -18,7 +22,11 @@ import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { ONBOARDING_EVENTS } from "@renderer/lib/analytics/events";
 import type { OnboardingCompletionResult } from "@shared/lib/onboarding";
 import { t } from "@renderer/lib/i18n";
-import { isMacPlatform, isVoicePlatform, voiceKeyPlatform } from "@renderer/lib/platform";
+import {
+  isMacPlatform,
+  isVoicePlatform,
+  voiceKeyPlatform,
+} from "@renderer/lib/platform";
 import {
   dictationShortcutLabel,
   type DictationShortcut,
@@ -71,12 +79,19 @@ export function OnboardingView({
   const completeOnboardingFlow = useCallback(
     async (
       result: OnboardingCompletionResult,
-      data: { name: string; companyName: string; role: string }
+      data: { name: string; companyName: string; role: string },
+      heardAbout: HeardAboutAnswer | null
     ) => {
       try {
         trackEvent(ONBOARDING_EVENTS.COMPLETED_STEP, {
           step: "profile",
         });
+        if (heardAbout) {
+          trackEvent(
+            ONBOARDING_EVENTS.HEARD_ABOUT,
+            heardAboutEventProperties(heardAbout)
+          );
+        }
       } catch (trackingError) {
         console.warn("[Onboarding] Failed to track completion:", trackingError);
       }
@@ -86,11 +101,7 @@ export function OnboardingView({
     [onComplete]
   );
 
-  const handleSubmit = async (data: {
-    name: string;
-    companyName: string;
-    role: string;
-  }) => {
+  const handleSubmit = async ({ heardAbout, ...data }: OnboardingFormData) => {
     setIsSubmitting(true);
     setError(null);
     let shouldResetSubmitting = true;
@@ -109,7 +120,7 @@ export function OnboardingView({
         setLeaving(true);
         if (!reduceMotion)
           await new Promise((resolve) => setTimeout(resolve, 320));
-        await completeOnboardingFlow(result, data);
+        await completeOnboardingFlow(result, data, heardAbout);
       } else {
         const errorMsg = result.error ?? t("Failed to complete onboarding");
         if (errorMsg.includes("network") || errorMsg.includes("fetch")) {
