@@ -55,6 +55,7 @@ export const ONBOARDING_EVENTS = {
   COMPLETED_FLOW: "Onboarding_Completed_Flow",
   RATED_EXPERIENCE: "Onboarding_Rated_Experience",
   CLICKED_UPGRADE: "Onboarding_Clicked_Upgrade",
+  HEARD_ABOUT: "Onboarding_Heard_About",
 } as const;
 
 export const PERMISSION_EVENTS = {
