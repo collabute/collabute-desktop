@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { normalizePersonalEntitlement } from "@shared/lib/billing";
 import {
+  getLiteMigrationDismissedKey,
   LITE_MIGRATION_DISMISSED_KEY,
   readDismissedLiteMigrationAt,
   shouldShowLiteMigrationBanner,
@@ -54,12 +55,33 @@ describe("LiteMigrationBanner helpers", () => {
     expect(shouldShowLiteMigrationBanner(null, null)).toBe(false);
   });
 
-  it("persists and reads dismissal timestamps from storage", () => {
+  it("persists and reads dismissal timestamps scoped per user ID", () => {
     const storage = createMemoryStorage();
-    expect(readDismissedLiteMigrationAt(storage)).toBeNull();
+    expect(getLiteMigrationDismissedKey()).toBe(LITE_MIGRATION_DISMISSED_KEY);
+    expect(getLiteMigrationDismissedKey("user-1")).toBe(
+      `${LITE_MIGRATION_DISMISSED_KEY}:user-1`
+    );
 
-    writeDismissedLiteMigrationAt(migratedAt, storage);
+    expect(readDismissedLiteMigrationAt("user-1", storage)).toBeNull();
+    expect(readDismissedLiteMigrationAt("user-2", storage)).toBeNull();
+
+    writeDismissedLiteMigrationAt(migratedAt, "user-1", storage);
+    expect(
+      storage.getItem(`${LITE_MIGRATION_DISMISSED_KEY}:user-1`)
+    ).toBe(migratedAt);
+    expect(readDismissedLiteMigrationAt("user-1", storage)).toBe(migratedAt);
+    // Dismissing for user-1 does not suppress the banner for user-2.
+    expect(readDismissedLiteMigrationAt("user-2", storage)).toBeNull();
+    expect(
+      shouldShowLiteMigrationBanner(
+        migratedFree,
+        readDismissedLiteMigrationAt("user-2", storage)
+      )
+    ).toBe(true);
+
+    // Fallback without userId uses the unscoped key.
+    writeDismissedLiteMigrationAt(migratedAt, null, storage);
     expect(storage.getItem(LITE_MIGRATION_DISMISSED_KEY)).toBe(migratedAt);
-    expect(readDismissedLiteMigrationAt(storage)).toBe(migratedAt);
+    expect(readDismissedLiteMigrationAt(null, storage)).toBe(migratedAt);
   });
 });

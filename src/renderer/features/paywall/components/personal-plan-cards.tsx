@@ -48,13 +48,9 @@ export function PersonalPlanCards({
   };
 
   return (
-    <div
-      className={cn(
-        "grid grid-cols-1 items-stretch gap-3 sm:grid-cols-3",
-        className
-      )}
-    >
-      {PERSONAL_TIERS.map((tier) => {
+    <div className={cn("@container", className)}>
+      <div className="grid grid-cols-1 items-stretch gap-3 @[640px]:grid-cols-3">
+        {PERSONAL_TIERS.map((tier) => {
         const plan = PLANS[tier];
         const name = getPersonalPlanName(tier);
         const action = getPersonalPlanAction(personal, tier);
@@ -157,7 +153,7 @@ export function PersonalPlanCards({
                 onClick={primary.onClick}
                 disabled={primary.disabled}
                 className={cn(
-                  "mt-4 inline-flex h-10 w-full items-center justify-center whitespace-nowrap rounded-full px-3 text-[13.5px] font-medium transition-[opacity,background-color,border-color] duration-[var(--motion-fast)] disabled:cursor-not-allowed",
+                  "mt-4 inline-flex min-h-10 w-full items-center justify-center rounded-full px-3 py-2 text-center text-[13.5px] font-medium leading-tight transition-[opacity,background-color,border-color] duration-[var(--motion-fast)] disabled:cursor-not-allowed",
                   isFeatured || action.kind === "trial"
                     ? "bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-50"
                     : "border border-border text-foreground hover:border-foreground/25 disabled:text-muted-foreground disabled:hover:border-border"
@@ -197,6 +193,7 @@ export function PersonalPlanCards({
           </section>
         );
       })}
+      </div>
     </div>
   );
 }

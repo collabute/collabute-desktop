@@ -2706,6 +2706,7 @@ export function App() {
               }
             />
             <LiteMigrationBanner
+              userId={user?.id}
               entitlement={entitlement}
               hidden={activeView === "settings" && settingsTab === "billing"}
               onResubscribe={() => handleSidebarSettingsClick("billing")}

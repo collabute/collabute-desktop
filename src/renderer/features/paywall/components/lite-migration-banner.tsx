@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { Button } from "@renderer/components/ui/button";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
@@ -13,13 +13,20 @@ import { formatMonthlyPrice } from "../lib/personal-plans";
 export const LITE_MIGRATION_DISMISSED_KEY =
   "collabute:lite-migration-banner-dismissed-at";
 
+export function getLiteMigrationDismissedKey(userId?: string | null): string {
+  return userId
+    ? `${LITE_MIGRATION_DISMISSED_KEY}:${userId}`
+    : LITE_MIGRATION_DISMISSED_KEY;
+}
+
 export function readDismissedLiteMigrationAt(
+  userId?: string | null,
   storage: Pick<Storage, "getItem"> | null | undefined =
     typeof window !== "undefined" ? window.localStorage : null
 ): string | null {
   if (!storage) return null;
   try {
-    const value = storage.getItem(LITE_MIGRATION_DISMISSED_KEY);
+    const value = storage.getItem(getLiteMigrationDismissedKey(userId));
     return value ? value : null;
   } catch {
     return null;
@@ -28,12 +35,13 @@ export function readDismissedLiteMigrationAt(
 
 export function writeDismissedLiteMigrationAt(
   timestamp: string,
+  userId?: string | null,
   storage: Pick<Storage, "setItem"> | null | undefined =
     typeof window !== "undefined" ? window.localStorage : null
 ): void {
   if (!storage) return;
   try {
-    storage.setItem(LITE_MIGRATION_DISMISSED_KEY, timestamp);
+    storage.setItem(getLiteMigrationDismissedKey(userId), timestamp);
   } catch {
     // Ignore storage write failures (e.g. restricted environments).
   }
@@ -51,6 +59,7 @@ export function shouldShowLiteMigrationBanner(
 }
 
 interface LiteMigrationBannerProps {
+  userId?: string | null;
   entitlement?: BillingEntitlement | null;
   hidden?: boolean;
   onResubscribe: () => void;
@@ -58,17 +67,22 @@ interface LiteMigrationBannerProps {
 
 /**
  * App-wide dismissible notice for users migrated from the retired Lite plan
- * to Free. Dismissals are keyed to the user's `liteMigratedAt` timestamp.
+ * to Free. Dismissals are scoped by user ID and keyed to `liteMigratedAt`.
  */
 export function LiteMigrationBanner({
+  userId,
   entitlement,
   hidden = false,
   onResubscribe,
 }: LiteMigrationBannerProps) {
   const { data: queryEntitlement } = useBillingEntitlement();
   const [dismissedAt, setDismissedAt] = useState<string | null>(() =>
-    readDismissedLiteMigrationAt()
+    readDismissedLiteMigrationAt(userId)
   );
+
+  useEffect(() => {
+    setDismissedAt(readDismissedLiteMigrationAt(userId));
+  }, [userId]);
 
   const personal = queryEntitlement?.personal ?? entitlement?.personal ?? null;
   if (hidden || !shouldShowLiteMigrationBanner(personal, dismissedAt)) {
@@ -78,7 +92,7 @@ export function LiteMigrationBanner({
   const migratedAt = personal!.liteMigratedAt!;
 
   const handleDismiss = () => {
-    writeDismissedLiteMigrationAt(migratedAt);
+    writeDismissedLiteMigrationAt(migratedAt, userId);
     setDismissedAt(migratedAt);
   };
 
@@ -109,7 +123,7 @@ export function LiteMigrationBanner({
             onClick={handleDismiss}
             aria-label={t("Dismiss")}
             title={t("Dismiss")}
-            className="inline-flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="inline-flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           >
             <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
           </button>

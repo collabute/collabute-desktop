@@ -21,7 +21,9 @@ describe("PersonalPlanCards", () => {
       />
     );
 
-    expect(html).toContain("sm:grid-cols-3");
+    expect(html).toContain("@container");
+    expect(html).toContain("@[640px]:grid-cols-3");
+    expect(html).not.toContain("whitespace-nowrap");
     expect(html).toContain('aria-label="Free plan"');
     expect(html).toContain('aria-label="Pro plan"');
     expect(html).toContain('aria-label="Enterprise plan"');
