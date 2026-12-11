@@ -410,12 +410,15 @@ export function normalizeTeamBillingError(
 
 export const PERSONAL_BILLING_MODEL = "personal_v2";
 
+export const ENTERPRISE_CONTACT_URL =
+  "https://collabute.ai/support?type=enterprise";
+
 export interface PersonalPlan {
   tier: PersonalBillingTier;
   /** Product name. "Free" is translated at render time; the rest stay as is. */
   name: string;
-  /** Flat price in USD per month. */
-  monthlyPriceUsd: number;
+  /** Flat price in USD per month, or null for custom pricing (Enterprise). */
+  monthlyPriceUsd: number | null;
   /** Meetings transcribed a month: null is unlimited, 0 is none. */
   meetingsPerMonth: number | null;
   /** Obvee (voice assistant, double-tap ⌘) minutes included a month. */
@@ -424,6 +427,8 @@ export interface PersonalPlan {
   canBuyCredits: boolean;
   /** Offers the paid trial (TRIAL below) when the gateway says it's available. */
   hasTrial: boolean;
+  /** Custom sales-assisted plan (not self-serve checkoutable). */
+  isCustom?: boolean;
 }
 
 /**
@@ -440,43 +445,34 @@ export const PLANS: Record<PersonalBillingTier, PersonalPlan> = {
     canBuyCredits: false,
     hasTrial: false,
   },
-  lite: {
-    tier: "lite",
-    name: "Lite",
-    monthlyPriceUsd: 9,
-    meetingsPerMonth: 10,
-    obveeMinutesPerMonth: 0,
-    canBuyCredits: false,
-    hasTrial: true,
-  },
   pro: {
     tier: "pro",
     name: "Pro",
     monthlyPriceUsd: 29,
-    meetingsPerMonth: 100,
+    meetingsPerMonth: null,
     obveeMinutesPerMonth: 100,
     canBuyCredits: true,
     hasTrial: true,
   },
-  ultra: {
-    tier: "ultra",
-    name: "Ultra",
-    monthlyPriceUsd: 99,
+  enterprise: {
+    tier: "enterprise",
+    name: "Enterprise",
+    monthlyPriceUsd: null,
     meetingsPerMonth: null,
     obveeMinutesPerMonth: 200,
     canBuyCredits: true,
     hasTrial: false,
+    isCustom: true,
   },
 };
 
 export const PERSONAL_TIERS: readonly PersonalBillingTier[] = [
   "free",
-  "lite",
   "pro",
-  "ultra",
+  "enterprise",
 ];
 
-/** The paid trial: $2 for 7 days on Lite and Pro. */
+/** The paid trial: $2 for 7 days on Pro. */
 export const PERSONAL_TRIAL = { priceCents: 200, days: 7 } as const;
 
 /** One Obvee credit pack: $5 for 10 minutes, used after included minutes, never expires. */
@@ -489,9 +485,14 @@ export const OBVEE_CREDIT_PACKS_MAX = 20;
 export function isPersonalBillingTier(
   value: unknown
 ): value is PersonalBillingTier {
-  return (
-    value === "free" || value === "lite" || value === "pro" || value === "ultra"
-  );
+  return value === "free" || value === "pro" || value === "enterprise";
+}
+
+function normalizePersonalTier(value: unknown): PersonalBillingTier {
+  if (isPersonalBillingTier(value)) return value;
+  if (value === "ultra") return "pro";
+  if (value === "lite") return "free";
+  return "free";
 }
 
 export function comparePersonalTiers(
@@ -501,16 +502,16 @@ export function comparePersonalTiers(
   return PERSONAL_TIERS.indexOf(left) - PERSONAL_TIERS.indexOf(right);
 }
 
-/** The next plan up, or null on Ultra. */
+/** The next self-serve plan up, or null on Pro and Enterprise. */
 export function getNextPersonalTier(
   tier: PersonalBillingTier
 ): PersonalBillingTier | null {
-  return PERSONAL_TIERS[PERSONAL_TIERS.indexOf(tier) + 1] ?? null;
+  return tier === "free" ? "pro" : null;
 }
 
 /**
  * The plan a gate reason points at, given the current plan. null when no
- * higher plan helps (e.g. Ultra out of Obvee minutes: credits only).
+ * higher self-serve plan helps (e.g. Pro out of Obvee minutes: credits only).
  */
 export function getPersonalTierForGate(
   reason: string | undefined,
@@ -519,17 +520,18 @@ export function getPersonalTierForGate(
 ): PersonalBillingTier | null {
   const above = (tier: PersonalBillingTier | null) =>
     tier && comparePersonalTiers(tier, current) > 0 ? tier : null;
+  if (requiredTier === "lite" || requiredTier === "ultra") {
+    return above("pro");
+  }
   if (isPersonalBillingTier(requiredTier)) return above(requiredTier);
   switch (reason) {
     case "PLAN_REQUIRED_LITE":
-      return above("lite");
     case "PLAN_REQUIRED_PRO":
       return above("pro");
     case "OBVEE_MINUTES_EXHAUSTED":
-      return current === "ultra" ? null : (above("pro") ?? "ultra");
     case "MEETING_LIMIT_REACHED":
     case "FREE_QUOTA_EXCEEDED":
-      return getNextPersonalTier(current);
+      return current === "free" ? "pro" : null;
     default:
       return null;
   }
@@ -579,7 +581,7 @@ function readIncluded(value: unknown, fallback: number | null): number | null {
 export function normalizePersonalEntitlement(
   raw: Record<string, unknown>
 ): PersonalBillingEntitlement {
-  const tier = isPersonalBillingTier(raw.tier) ? raw.tier : "free";
+  const tier = normalizePersonalTier(raw.tier);
   const plan = PLANS[tier];
   const trial = readRecord(raw.trial);
   const usagePeriod = readRecord(raw.usagePeriod);
@@ -592,7 +594,7 @@ export function normalizePersonalEntitlement(
     typeof gates[key] === "boolean" ? (gates[key] as boolean) : fallback;
   const eligibleTiers = Array.isArray(trial.eligibleTiers)
     ? trial.eligibleTiers.filter(isPersonalBillingTier)
-    : (["lite", "pro"] as PersonalBillingTier[]);
+    : (["pro"] as PersonalBillingTier[]);
 
   return {
     billingModel: PERSONAL_BILLING_MODEL,
@@ -601,6 +603,7 @@ export function normalizePersonalEntitlement(
     currentPeriodEnd: readString(raw.currentPeriodEnd),
     cancelAtPeriodEnd: raw.cancelAtPeriodEnd === true,
     compUntil: readString(raw.compUntil),
+    liteMigratedAt: readString(raw.liteMigratedAt),
     trial: {
       available: trial.available === true,
       active: trial.active === true,
@@ -652,9 +655,8 @@ export function normalizePersonalEntitlement(
 
 const COMPAT_TIER: Record<PersonalBillingTier, BillingTier> = {
   free: "starter",
-  lite: "teams",
   pro: "teams",
-  ultra: "businesses",
+  enterprise: "businesses",
 };
 
 /**

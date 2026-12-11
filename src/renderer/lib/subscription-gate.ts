@@ -13,7 +13,7 @@ export interface SubscriptionGate {
   /** Legacy tier; personal_v2 gates keep a compatibility value here. */
   requiredTier: BillingTier;
   variant: SubscriptionGateVariant;
-  /** personal_v2: the plan the gateway named (`requiredTier: "lite" | "pro"`). */
+  /** personal_v2: the plan the gateway named (`requiredTier: "pro" | "enterprise"`). */
   requiredPersonalTier?: PersonalBillingTier;
   /** personal_v2: Obvee balance sent with OBVEE_MINUTES_EXHAUSTED. */
   obvee?: ObveeBalance;
@@ -58,7 +58,7 @@ const GATE_CODES: Record<string, Omit<SubscriptionGate, "reason"> & { reason?: s
   PLAN_REQUIRED_LITE: {
     requiredTier: "teams",
     variant: "upgrade",
-    requiredPersonalTier: "lite",
+    requiredPersonalTier: "pro",
   },
   PLAN_REQUIRED_PRO: {
     requiredTier: "teams",
@@ -86,7 +86,9 @@ export function getSubscriptionGateFromCode(
       : null;
   const personalTier = isPersonalBillingTier(requiredTier)
     ? requiredTier
-    : entry.requiredPersonalTier;
+    : requiredTier === "lite" || requiredTier === "ultra"
+      ? "pro"
+      : entry.requiredPersonalTier;
 
   return {
     reason: entry.reason ?? code,

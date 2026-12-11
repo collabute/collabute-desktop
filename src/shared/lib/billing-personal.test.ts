@@ -1,11 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import {
   canStartPersonalTrial,
+  ENTERPRISE_CONTACT_URL,
   getNextPersonalTier,
   getObveeSecondsLeft,
   getPersonalTierForGate,
   normalizeBillingEntitlement,
   normalizePersonalEntitlement,
+  PERSONAL_TIERS,
   PLANS,
 } from "./billing";
 
@@ -16,19 +18,20 @@ const PRO_PAYLOAD = {
   currentPeriodEnd: "2026-12-01T00:00:00.000Z",
   cancelAtPeriodEnd: false,
   compUntil: null,
+  liteMigratedAt: null,
   trial: {
     available: false,
     active: false,
     endsAt: null,
     priceCents: 200,
     days: 7,
-    eligibleTiers: ["lite", "pro"],
+    eligibleTiers: ["pro"],
   },
   usagePeriod: {
     start: "2026-11-01T00:00:00.000Z",
     end: "2026-12-01T00:00:00.000Z",
   },
-  meetings: { included: 100, used: 12 },
+  meetings: { included: null, used: 12 },
   obvee: { includedSeconds: 6000, usedSeconds: 1200, creditSeconds: 600 },
   aiActions: { included: null, used: 40 },
   gates: {
@@ -41,29 +44,32 @@ const PRO_PAYLOAD = {
 };
 
 describe("PLANS", () => {
-  it("matches the published per-user prices and limits", () => {
-    expect(PLANS.free.monthlyPriceUsd).toBe(0);
-    expect(PLANS.free.meetingsPerMonth).toBe(0);
-    expect(PLANS.free.obveeMinutesPerMonth).toBe(0);
-    expect(PLANS.lite).toMatchObject({
-      monthlyPriceUsd: 9,
-      meetingsPerMonth: 10,
+  it("matches the published Free / Pro / Enterprise lineup", () => {
+    expect(PERSONAL_TIERS).toEqual(["free", "pro", "enterprise"]);
+    expect(ENTERPRISE_CONTACT_URL).toBe(
+      "https://collabute.ai/support?type=enterprise"
+    );
+    expect(PLANS.free).toMatchObject({
+      monthlyPriceUsd: 0,
+      meetingsPerMonth: 0,
       obveeMinutesPerMonth: 0,
-      hasTrial: true,
+      canBuyCredits: false,
+      hasTrial: false,
     });
     expect(PLANS.pro).toMatchObject({
       monthlyPriceUsd: 29,
-      meetingsPerMonth: 100,
+      meetingsPerMonth: null,
       obveeMinutesPerMonth: 100,
       canBuyCredits: true,
       hasTrial: true,
     });
-    expect(PLANS.ultra).toMatchObject({
-      monthlyPriceUsd: 99,
+    expect(PLANS.enterprise).toMatchObject({
+      monthlyPriceUsd: null,
       meetingsPerMonth: null,
       obveeMinutesPerMonth: 200,
       canBuyCredits: true,
       hasTrial: false,
+      isCustom: true,
     });
   });
 });
@@ -73,6 +79,10 @@ describe("normalizeBillingEntitlement with personal_v2", () => {
     const entitlement = normalizeBillingEntitlement(PRO_PAYLOAD);
 
     expect(entitlement.personal?.tier).toBe("pro");
+    expect(entitlement.personal?.meetings).toEqual({
+      included: null,
+      used: 12,
+    });
     expect(entitlement.personal?.obvee).toEqual({
       includedSeconds: 6000,
       usedSeconds: 1200,
@@ -102,6 +112,7 @@ describe("normalizeBillingEntitlement with personal_v2", () => {
     const entitlement = normalizeBillingEntitlement({
       billingModel: "personal_v2",
       tier: "free",
+      liteMigratedAt: "2026-12-10T12:00:00.000Z",
       meetings: { included: 0, used: 0 },
       obvee: { includedSeconds: 0, usedSeconds: 0, creditSeconds: 0 },
       gates: {
@@ -110,16 +121,19 @@ describe("normalizeBillingEntitlement with personal_v2", () => {
         canUseObvee: false,
         canUseAI: true,
         canUsePremiumIntegrations: false,
-        reason: "PLAN_REQUIRED_LITE",
+        reason: "PLAN_REQUIRED_PRO",
       },
     });
 
     expect(entitlement.currentTier).toBe("starter");
     expect(entitlement.subscribed).toBe(false);
     expect(entitlement.gates.canRecord).toBe(false);
-    expect(entitlement.gates.reason).toBe("PLAN_REQUIRED_LITE");
+    expect(entitlement.gates.reason).toBe("PLAN_REQUIRED_PRO");
     expect(entitlement.requiresPlanUpgrade).toBe(false);
     expect(entitlement.personal?.gates.canDictate).toBe(true);
+    expect(entitlement.personal?.liteMigratedAt).toBe(
+      "2026-12-10T12:00:00.000Z"
+    );
   });
 
   it("leaves legacy payloads without a personal block", () => {
@@ -136,17 +150,23 @@ describe("normalizePersonalEntitlement", () => {
   it("fills gaps from the plan and never blocks dictation", () => {
     const personal = normalizePersonalEntitlement({
       billingModel: "personal_v2",
-      tier: "ultra",
+      tier: "enterprise",
     });
     expect(personal.meetings.included).toBeNull();
     expect(personal.obvee.includedSeconds).toBe(200 * 60);
     expect(personal.gates.canDictate).toBe(true);
+    expect(personal.liteMigratedAt).toBeNull();
     expect(personal.trial).toMatchObject({
       available: false,
       priceCents: 200,
       days: 7,
-      eligibleTiers: ["lite", "pro"],
+      eligibleTiers: ["pro"],
     });
+  });
+
+  it("maps legacy lite and ultra tiers defensively", () => {
+    expect(normalizePersonalEntitlement({ tier: "lite" }).tier).toBe("free");
+    expect(normalizePersonalEntitlement({ tier: "ultra" }).tier).toBe("pro");
   });
 
   it("treats an unknown tier as Free and clamps bad numbers", () => {
@@ -162,38 +182,39 @@ describe("normalizePersonalEntitlement", () => {
 describe("personal plan helpers", () => {
   const personal = normalizePersonalEntitlement(PRO_PAYLOAD);
 
-  it("orders plans", () => {
-    expect(getNextPersonalTier("free")).toBe("lite");
-    expect(getNextPersonalTier("pro")).toBe("ultra");
-    expect(getNextPersonalTier("ultra")).toBeNull();
+  it("orders self-serve plans without steering Pro into Enterprise checkout", () => {
+    expect(getNextPersonalTier("free")).toBe("pro");
+    expect(getNextPersonalTier("pro")).toBeNull();
+    expect(getNextPersonalTier("enterprise")).toBeNull();
   });
 
   it("points each gate at the plan that helps", () => {
-    expect(getPersonalTierForGate("PLAN_REQUIRED_LITE", "free")).toBe("lite");
-    expect(getPersonalTierForGate("PLAN_REQUIRED_PRO", "lite")).toBe("pro");
-    expect(getPersonalTierForGate("MEETING_LIMIT_REACHED", "lite")).toBe("pro");
-    expect(getPersonalTierForGate("OBVEE_MINUTES_EXHAUSTED", "pro")).toBe(
-      "ultra"
-    );
-    expect(
-      getPersonalTierForGate("OBVEE_MINUTES_EXHAUSTED", "ultra")
-    ).toBeNull();
-    expect(getPersonalTierForGate("OBVEE_MINUTES_EXHAUSTED", "lite")).toBe(
+    expect(getPersonalTierForGate("PLAN_REQUIRED_LITE", "free")).toBe("pro");
+    expect(getPersonalTierForGate("PLAN_REQUIRED_PRO", "free")).toBe("pro");
+    expect(getPersonalTierForGate("MEETING_LIMIT_REACHED", "free")).toBe("pro");
+    expect(getPersonalTierForGate("MEETING_LIMIT_REACHED", "pro")).toBeNull();
+    expect(getPersonalTierForGate("OBVEE_MINUTES_EXHAUSTED", "free")).toBe(
       "pro"
     );
-    expect(getPersonalTierForGate("FREE_QUOTA_EXCEEDED", "free")).toBe("lite");
+    expect(getPersonalTierForGate("OBVEE_MINUTES_EXHAUSTED", "pro")).toBeNull();
+    expect(
+      getPersonalTierForGate("OBVEE_MINUTES_EXHAUSTED", "enterprise")
+    ).toBeNull();
+    expect(getPersonalTierForGate("FREE_QUOTA_EXCEEDED", "free")).toBe("pro");
     expect(getPersonalTierForGate(undefined, "free", "pro")).toBe("pro");
-    expect(getPersonalTierForGate("PLAN_REQUIRED_PRO", "ultra")).toBeNull();
+    expect(getPersonalTierForGate(undefined, "free", "lite")).toBe("pro");
+    expect(getPersonalTierForGate("PLAN_REQUIRED_PRO", "pro")).toBeNull();
+    expect(getPersonalTierForGate("PLAN_REQUIRED_PRO", "enterprise")).toBeNull();
   });
 
-  it("offers the trial only where the gateway allows it", () => {
+  it("offers the trial only on Pro when the gateway allows it", () => {
     const free = normalizePersonalEntitlement({
       tier: "free",
-      trial: { available: true, eligibleTiers: ["lite", "pro"] },
+      trial: { available: true, eligibleTiers: ["pro"] },
     });
-    expect(canStartPersonalTrial(free, "lite")).toBe(true);
+    expect(canStartPersonalTrial(free, "free")).toBe(false);
     expect(canStartPersonalTrial(free, "pro")).toBe(true);
-    expect(canStartPersonalTrial(free, "ultra")).toBe(false);
+    expect(canStartPersonalTrial(free, "enterprise")).toBe(false);
     expect(canStartPersonalTrial(personal, "pro")).toBe(false);
   });
 

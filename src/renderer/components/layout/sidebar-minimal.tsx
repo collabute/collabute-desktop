@@ -181,11 +181,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
   // Per-user plans (personal_v2): everyone owns their plan, so the card is
   // for anyone on Free, and it offers the paid trial, never a free one.
   const personalBilling = entitlement?.personal ?? null;
-  const personalUpgradeTier = personalBilling
-    ? ((["lite", "pro"] as const).find((tier) =>
-        canStartPersonalTrial(personalBilling, tier)
-      ) ?? "lite")
-    : null;
+  const personalUpgradeTier = personalBilling ? ("pro" as const) : null;
   const personalUpgradeLabel =
     personalBilling && personalUpgradeTier
       ? canStartPersonalTrial(personalBilling, personalUpgradeTier)
