@@ -3628,10 +3628,9 @@ export interface BillingEntitlement {
 }
 
 /** Per-user plans. Prices and limits live in PLANS (shared/lib/billing.ts). */
-export type PersonalBillingTier = "free" | "lite" | "pro" | "ultra";
+export type PersonalBillingTier = "free" | "pro" | "enterprise";
 
 export type PersonalBillingGateReason =
-  | "PLAN_REQUIRED_LITE"
   | "PLAN_REQUIRED_PRO"
   | "MEETING_LIMIT_REACHED"
   | "OBVEE_MINUTES_EXHAUSTED"
@@ -3645,6 +3644,8 @@ export interface PersonalBillingEntitlement {
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
   compUntil: string | null;
+  /** ISO timestamp when migrated from the retired Lite plan to Free, or null. */
+  liteMigratedAt?: string | null;
   trial: {
     available: boolean;
     active: boolean;

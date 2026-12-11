@@ -4,6 +4,13 @@ import { cn } from "@renderer/lib/utils";
 import { t } from "@renderer/lib/i18n";
 import { renderSlots } from "../lib/render-slots";
 import { GLIDE, REVEAL, STAGGER, ENTER } from "../lib/motion";
+import {
+  buildHeardAboutAnswer,
+  HEARD_ABOUT_OPTIONS,
+  HEARD_ABOUT_OTHER_MAX,
+  type HeardAboutAnswer,
+  type HeardAboutSource,
+} from "../lib/heard-about";
 
 const LABEL_CLASS =
   "text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground";
@@ -33,10 +40,32 @@ const ROLE_LABELS: Record<(typeof ROLE_OPTIONS)[number], string> = {
   Other: t("Other"),
 };
 
+const HEARD_ABOUT_LABELS: Record<HeardAboutSource, string> = {
+  ChatGPT: t("ChatGPT"),
+  Claude: t("Claude"),
+  Perplexity: t("Perplexity"),
+  "Google search": t("Google search"),
+  Reddit: t("Reddit"),
+  YouTube: t("YouTube"),
+  "X / Twitter": t("X / Twitter"),
+  "Product Hunt": t("Product Hunt"),
+  "Hacker News": t("Hacker News"),
+  "Friend or colleague": t("Friend or colleague"),
+  Other: t("Other"),
+};
+
+export interface OnboardingFormData {
+  name: string;
+  companyName: string;
+  role: string;
+  /** Analytics only; never sent to the backend. */
+  heardAbout: HeardAboutAnswer | null;
+}
+
 interface OnboardingFormProps {
   initialName?: string;
   organizationName?: string;
-  onSubmit: (data: { name: string; companyName: string; role: string }) => void;
+  onSubmit: (data: OnboardingFormData) => void;
   onFieldChange: (
     field: "name" | "companyName" | "role" | "acceptedLegal",
     value: string | boolean
@@ -55,6 +84,8 @@ export function OnboardingForm({
   const [companyName, setCompanyName] = useState(organizationName ?? "");
   const [selectedRole, setSelectedRole] = useState("");
   const [customRole, setCustomRole] = useState("");
+  const [heardAbout, setHeardAbout] = useState("");
+  const [heardAboutOther, setHeardAboutOther] = useState("");
   const [touched, setTouched] = useState({
     name: false,
     companyName: false,
@@ -108,7 +139,12 @@ export function OnboardingForm({
     // Mark all fields as touched on submit attempt
     setTouched({ name: true, companyName: true, role: true, legal: true });
     if (!isValid) return;
-    onSubmit({ name, companyName, role: effectiveRole });
+    onSubmit({
+      name,
+      companyName,
+      role: effectiveRole,
+      heardAbout: buildHeardAboutAnswer(heardAbout, heardAboutOther),
+    });
   };
 
   const handleOpenExternalLink = (
@@ -258,6 +294,70 @@ export function OnboardingForm({
               {t("Please select or enter your role")}
             </p>
           )}
+        </div>
+
+        <div className="space-y-3">
+          <div className="flex items-baseline gap-2">
+            <label className={LABEL_CLASS}>
+              {t("How did you hear about us?")}
+            </label>
+            <span className="text-[11px] text-muted-foreground/70">
+              {t("Optional")}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {HEARD_ABOUT_OPTIONS.map((source, index) => (
+              <motion.button
+                data-press="none"
+                key={source}
+                type="button"
+                onClick={() =>
+                  setHeardAbout((prev) => (prev === source ? "" : source))
+                }
+                aria-pressed={heardAbout === source}
+                initial={ENTER.initial}
+                animate={ENTER.animate}
+                transition={{
+                  ...ENTER.transition,
+                  delay: 0.1 + index * STAGGER,
+                }}
+                className={cn(
+                  "relative h-8 rounded-full border px-3.5 text-[12.5px] font-medium transition-[color,border-color,scale] duration-150 ease-out active:scale-[0.97]",
+                  heardAbout === source
+                    ? "border-transparent text-primary-foreground"
+                    : "border-border text-muted-foreground hover:border-foreground/25 hover:text-foreground"
+                )}
+              >
+                {heardAbout === source ? (
+                  <motion.span
+                    layoutId="onboarding-heard-about-fill"
+                    transition={GLIDE}
+                    className="absolute inset-0 rounded-full bg-primary"
+                  />
+                ) : null}
+                <span className="relative">{HEARD_ABOUT_LABELS[source]}</span>
+              </motion.button>
+            ))}
+          </div>
+
+          <AnimatePresence initial={false}>
+            {heardAbout === "Other" && (
+              <motion.div
+                key="heard-about-other"
+                {...REVEAL}
+                className="overflow-hidden"
+              >
+                <input
+                  value={heardAboutOther}
+                  onChange={(e) => setHeardAboutOther(e.target.value)}
+                  maxLength={HEARD_ABOUT_OTHER_MAX}
+                  placeholder={t("Where did you find us?")}
+                  autoFocus
+                  className={cn(FIELD_CLASS, "mt-2")}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </div>
 

@@ -139,7 +139,7 @@ describe("personal_v2 gate codes", () => {
     });
   });
 
-  it("keeps the personal plan the gateway named", () => {
+  it("keeps the personal plan the gateway named and maps legacy Lite to Pro", () => {
     expect(getSubscriptionGateFromCode("PLAN_REQUIRED_PRO", "pro")).toEqual({
       reason: "PLAN_REQUIRED_PRO",
       requiredTier: "teams",
@@ -148,7 +148,11 @@ describe("personal_v2 gate codes", () => {
     });
     expect(
       getSubscriptionGateFromCode("PLAN_REQUIRED_LITE")?.requiredPersonalTier
-    ).toBe("lite");
+    ).toBe("pro");
+    expect(
+      getSubscriptionGateFromCode("PLAN_REQUIRED_LITE", "lite")
+        ?.requiredPersonalTier
+    ).toBe("pro");
     expect(getSubscriptionGateFromCode("MEETING_LIMIT_REACHED")?.variant).toBe(
       "upgrade"
     );

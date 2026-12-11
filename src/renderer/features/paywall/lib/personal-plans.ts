@@ -19,7 +19,7 @@ import type {
 } from "@shared/types";
 import type { PaywallHeadline } from "./paywall-copy";
 
-/** "Free" is a plain word; Lite, Pro and Ultra are product names. */
+/** "Free" is a plain word; Pro and Enterprise are product names. */
 export function getPersonalPlanName(tier: PersonalBillingTier): string {
   return tier === "free" ? t("Free") : PLANS[tier].name;
 }
@@ -35,7 +35,9 @@ export function formatUsd(amount: number): string {
 }
 
 export function formatMonthlyPrice(tier: PersonalBillingTier): string {
-  return t("{price}/month", { price: formatUsd(PLANS[tier].monthlyPriceUsd) });
+  const price = PLANS[tier].monthlyPriceUsd;
+  if (price === null) return t("Custom");
+  return t("{price}/month", { price: formatUsd(price) });
 }
 
 /** "$2 for 7 days", from the entitlement's trial terms. */
@@ -101,6 +103,14 @@ export function getPersonalPlanFeatures(
   tier: PersonalBillingTier
 ): PersonalPlanFeature[] {
   const plan = PLANS[tier];
+  if (tier === "enterprise") {
+    return [
+      { text: t("Everything in Pro") },
+      { text: t("Custom Obvee & usage limits") },
+      { text: t("Dedicated support & security review") },
+    ];
+  }
+
   const meetings =
     plan.meetingsPerMonth === null
       ? { text: t("Unlimited meetings") }
@@ -173,37 +183,35 @@ export function getPersonalPaywallHeadline(
     case "PLAN_REQUIRED_LITE":
       return {
         eyebrow: t("Meetings"),
-        title: t("Meeting notes start on Lite."),
+        title: t("Meeting notes are on Pro."),
         turn: t("Every meeting, written up."),
         description: t(
-          "Lite transcribes {count} meetings a month for {price}. Flow dictation stays free on every plan.",
+          "Pro includes unlimited meetings and {minutes} Obvee minutes a month for {price}. Flow dictation stays free on every plan.",
           {
-            count: formatNumber(PLANS.lite.meetingsPerMonth ?? 0),
-            price: formatMonthlyPrice("lite"),
+            minutes: formatNumber(PLANS.pro.obveeMinutesPerMonth),
+            price: formatMonthlyPrice("pro"),
           }
         ),
       };
     case "PLAN_REQUIRED_PRO":
       return {
-        eyebrow: t("Obvee"),
-        title: t("Obvee is on the Pro plan."),
-        turn: t("Ask out loud. Get it done."),
+        eyebrow: t("Pro"),
+        title: t("Meetings and Obvee are on Pro."),
+        turn: t("Unlimited meetings, plus Obvee."),
         description:
           voiceKeyPlatform() === "windows"
             ? t(
-                "Pro includes {minutes} Obvee minutes and {count} meetings a month for {price}. Press {keys} to talk to Obvee.",
+                "Pro includes unlimited meetings and {minutes} Obvee minutes a month for {price}. Press {keys} to talk to Obvee.",
                 {
                   minutes: formatNumber(PLANS.pro.obveeMinutesPerMonth),
-                  count: formatNumber(PLANS.pro.meetingsPerMonth ?? 0),
                   price: formatMonthlyPrice("pro"),
                   keys: flowShortcutLabel("windows"),
                 }
               )
             : t(
-                "Pro includes {minutes} Obvee minutes and {count} meetings a month for {price}. Double-tap ⌘ to talk to Obvee.",
+                "Pro includes unlimited meetings and {minutes} Obvee minutes a month for {price}. Double-tap ⌘ to talk to Obvee.",
                 {
                   minutes: formatNumber(PLANS.pro.obveeMinutesPerMonth),
-                  count: formatNumber(PLANS.pro.meetingsPerMonth ?? 0),
                   price: formatMonthlyPrice("pro"),
                 }
               ),
@@ -228,24 +236,17 @@ export function getPersonalPaywallHeadline(
       return {
         eyebrow: t("Obvee"),
         title: t("Obvee minutes used up."),
-        turn: t("Top up, or move up."),
+        turn: PLANS[personal.tier].canBuyCredits
+          ? t("Top up any time.")
+          : t("Upgrade to keep going."),
         description: PLANS[personal.tier].canBuyCredits
-          ? targetName
-            ? t(
-                "Buy more minutes ({price} per {minutes} minutes, they never expire) or move to {plan} for more each month.",
-                {
-                  price: formatUsd(OBVEE_CREDIT_PACK.priceUsd),
-                  minutes: formatNumber(OBVEE_CREDIT_PACK.minutes),
-                  plan: targetName,
-                }
-              )
-            : t(
-                "Buy more minutes: {price} per {minutes} minutes, and they never expire.",
-                {
-                  price: formatUsd(OBVEE_CREDIT_PACK.priceUsd),
-                  minutes: formatNumber(OBVEE_CREDIT_PACK.minutes),
-                }
-              )
+          ? t(
+              "Buy more minutes: {price} per {minutes} minutes, and they never expire.",
+              {
+                price: formatUsd(OBVEE_CREDIT_PACK.priceUsd),
+                minutes: formatNumber(OBVEE_CREDIT_PACK.minutes),
+              }
+            )
           : t("Move to {plan} for more Obvee minutes each month.", {
               plan: targetName ?? getPersonalPlanName("pro"),
             }),
@@ -285,6 +286,8 @@ export type PersonalPlanAction =
   | { kind: "subscribe" }
   /** From a paid plan: change plan in the portal. */
   | { kind: "change"; direction: "upgrade" | "downgrade" }
+  /** Custom plan (Enterprise): contact sales. */
+  | { kind: "contact" }
   | { kind: "none" };
 
 export function getPersonalPlanAction(
@@ -292,6 +295,7 @@ export function getPersonalPlanAction(
   tier: PersonalBillingTier
 ): PersonalPlanAction {
   if (tier === personal.tier) return { kind: "current" };
+  if (PLANS[tier].isCustom) return { kind: "contact" };
   // Going back to Free is cancelling, which lives in the portal (Manage plan).
   if (tier === "free") return { kind: "none" };
   if (personal.tier === "free") {

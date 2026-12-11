@@ -108,10 +108,10 @@ export default defineTranslations({
     fa: "{keys} را بزنید و بگویید چه می‌خواهید. Flow انجامش می‌دهد و با صدا پاسخ می‌دهد.",
     ar: "اضغط {keys} وقل ما تحتاجه. ينفّذه Flow ويجيب بصوت عالٍ.",
   },
-  "Pro includes {minutes} Obvee minutes and {count} meetings a month for {price}. Press {keys} to talk to Obvee.":
+  "Pro includes unlimited meetings and {minutes} Obvee minutes a month for {price}. Press {keys} to talk to Obvee.":
     {
-      fa: "Pro شامل {minutes} دقیقه Obvee و {count} جلسه در ماه با {price} است. برای حرف زدن با Obvee کلیدهای {keys} را بزنید.",
-      ar: "تتضمن خطة Pro ‏{minutes} دقيقة من Obvee و{count} اجتماعًا شهريًا مقابل {price}. اضغط {keys} للتحدث إلى Obvee.",
+      fa: "Pro شامل جلسه‌های نامحدود و {minutes} دقیقه Obvee در ماه با {price} است. برای حرف زدن با Obvee کلیدهای {keys} را بزنید.",
+      ar: "تتضمن خطة Pro اجتماعات غير محدودة و{minutes} دقيقة من Obvee شهريًا مقابل {price}. اضغط {keys} للتحدث إلى Obvee.",
     },
   // Windows: a shortcut that couldn't be set up
   "Not working right now. See below.": {
