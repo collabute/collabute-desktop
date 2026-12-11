@@ -77,11 +77,11 @@ export function PersonalBillingSettings({
   const reset = formatShortDate(personal.usagePeriod.end);
   const creditMinutes = secondsToMinutesLeft(personal.obvee.creditSeconds);
   const trialTier: PersonalBillingTier | null =
-    personal.tier === "free"
-      ? ((["lite", "pro"] as const).find((tier) =>
-          canStartPersonalTrial(personal, tier)
-        ) ?? null)
+    personal.tier === "free" && canStartPersonalTrial(personal, "pro")
+      ? "pro"
       : null;
+  const isLiteMigrated =
+    personal.tier === "free" && Boolean(personal.liteMigratedAt);
 
   useEffect(() => {
     return window.collabute.billing.onSuccess(() => {
@@ -136,6 +136,59 @@ export function PersonalBillingSettings({
     <div className="space-y-10">
       {feedback ? (
         <InlineNotice tone={feedback.tone}>{feedback.message}</InlineNotice>
+      ) : null}
+
+      {isLiteMigrated ? (
+        <section
+          aria-label={t("Lite plan retired")}
+          className="rounded-[20px] border border-accent/35 bg-[radial-gradient(120%_80%_at_0%_0%,color-mix(in_srgb,var(--accent)_14%,transparent),transparent_70%),var(--card)] px-5 py-4"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <h3 className="text-small font-semibold text-foreground">
+                {t("The Lite plan has been retired")}
+              </h3>
+              <p className="text-small leading-5 text-muted-foreground">
+                {t(
+                  "Your account was moved to Free, so Flow dictation stays free and unlimited. Resubscribe to Pro ({price}) for unlimited meetings and Obvee.",
+                  { price: formatMonthlyPrice("pro") }
+                )}
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {trialTier === "pro" ? (
+                <>
+                  <Button
+                    onClick={() => handleCheckout("pro", { trial: true })}
+                    disabled={isBusy}
+                    className="rounded-full px-5"
+                  >
+                    {t("Try Pro for {offer}", {
+                      offer: formatTrialOffer(personal.trial),
+                    })}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleCheckout("pro", {})}
+                    disabled={isBusy}
+                    className="rounded-full text-muted-foreground"
+                  >
+                    {t("Or subscribe now")}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  onClick={() => handleCheckout("pro", {})}
+                  disabled={isBusy}
+                  className="rounded-full px-5"
+                >
+                  {t("Resubscribe to Pro")}
+                </Button>
+              )}
+            </div>
+          </div>
+        </section>
       ) : null}
 
       <SettingsSection
@@ -265,7 +318,7 @@ export function PersonalBillingSettings({
             />
           ) : (
             <p className="mt-2 text-small text-muted-foreground">
-              {t("Credits are available on Pro and Ultra.")}
+              {t("Credits are available on Pro.")}
             </p>
           )}
         </SettingsRow>

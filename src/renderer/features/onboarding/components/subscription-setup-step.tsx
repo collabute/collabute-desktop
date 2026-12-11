@@ -112,7 +112,7 @@ function PersonalPlanSetupStep({
           title={t("Choose your plan.")}
           turn={t("Change it any time.")}
           lede={t(
-            "Free covers unlimited Flow dictation. Lite adds meeting notes, Pro adds Obvee, your voice assistant."
+            "Free covers unlimited Flow dictation. Pro adds unlimited meeting notes and Obvee, your voice assistant."
           )}
         />
 

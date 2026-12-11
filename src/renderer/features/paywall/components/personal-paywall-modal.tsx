@@ -45,11 +45,15 @@ export function PersonalPaywallModal({
   const isPastDue =
     request.variant === "past_due" || personal.status === "past_due";
   const reason = isPastDue ? "PAST_DUE" : request.reason;
-  const featuredTier: PersonalBillingTier | null =
+  const rawFeaturedTier: PersonalBillingTier | null =
     request.requiredPersonalTier &&
     request.requiredPersonalTier !== personal.tier
       ? request.requiredPersonalTier
       : getPersonalTierForGate(reason, personal.tier);
+  const featuredTier: PersonalBillingTier | null =
+    rawFeaturedTier && !PLANS[rawFeaturedTier].isCustom
+      ? rawFeaturedTier
+      : null;
   const headline = getPersonalPaywallHeadline(
     reason,
     personal,

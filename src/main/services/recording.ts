@@ -1061,7 +1061,7 @@ export class RecordingService {
 
   private normalizeStartError(error: unknown): RecordingStartResponse {
     if (error instanceof MeetingApiError) {
-      // personal_v2 plan gates (MEETING_LIMIT_REACHED, PLAN_REQUIRED_LITE, …)
+      // personal_v2 plan gates (MEETING_LIMIT_REACHED, PLAN_REQUIRED_PRO, …)
       // keep the gateway's code so the renderer opens the right paywall.
       const gateCode = error.gateway?.code;
       if (gateCode && PERSONAL_GATE_CODES.has(gateCode)) {

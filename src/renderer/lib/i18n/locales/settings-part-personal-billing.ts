@@ -2,13 +2,16 @@ import { defineTranslations } from "@shared/i18n/translate";
 
 /**
  * Per-user plans (personal_v2): Settings › Billing, the paywall, plan cards,
- * the sidebar card and the onboarding plan step. Flow, Obvee, Lite, Pro and
- * Ultra are product names and stay as they are.
+ * the sidebar card and the onboarding plan step. Flow, Obvee, Pro and
+ * Enterprise are product names and stay as they are.
  */
 export default defineTranslations({
   // Plan cards and prices
   "{price}/month": { fa: "{price} در ماه", ar: "{price} شهريًا" },
   "/month": { fa: "/ماه", ar: "/شهر" },
+  Custom: { fa: "سفارشی", ar: "مخصّص" },
+  "Contact us": { fa: "تماس با ما", ar: "تواصل معنا" },
+  Pro: { fa: "Pro", ar: "Pro" },
   "{price} for {days} days": {
     fa: "{price} برای {days} روز",
     ar: "{price} لمدة {days} أيام",
@@ -22,6 +25,14 @@ export default defineTranslations({
   "Try {plan} for {offer}": {
     fa: "{plan} را با {offer} امتحان کنید",
     ar: "جرّب {plan} مقابل {offer}",
+  },
+  "Try Pro for {offer}": {
+    fa: "Pro را با {offer} امتحان کنید",
+    ar: "جرّب Pro مقابل {offer}",
+  },
+  "Resubscribe to Pro": {
+    fa: "اشتراک مجدد در Pro",
+    ar: "إعادة الاشتراك في Pro",
   },
   "Or subscribe now": { fa: "یا همین حالا مشترک شوید", ar: "أو اشترك الآن" },
   "Choose {plan}": { fa: "انتخاب {plan}", ar: "اختيار {plan}" },
@@ -50,6 +61,18 @@ export default defineTranslations({
     fa: "خرید دقیقه‌های بیشتر Obvee: {price} برای هر {minutes} دقیقه",
     ar: "شراء دقائق Obvee إضافية: {price} لكل {minutes} دقائق",
   },
+  "Everything in Pro": {
+    fa: "همه امکانات طرح Pro",
+    ar: "كل ما في خطة Pro",
+  },
+  "Custom Obvee & usage limits": {
+    fa: "سقف سفارشی Obvee و مصرف",
+    ar: "حدود مخصّصة لـ Obvee والاستخدام",
+  },
+  "Dedicated support & security review": {
+    fa: "پشتیبانی اختصاصی و بررسی امنیتی",
+    ar: "دعم مخصّص ومراجعة أمنية",
+  },
 
   // Paywall headlines
   "Your payment didn't go through.": {
@@ -61,32 +84,32 @@ export default defineTranslations({
       fa: "روش پرداخت خود را به‌روز کنید تا یادداشت جلسه‌ها و Obvee برگردند. دیکته با Flow همچنان کار می‌کند.",
       ar: "حدّث طريقة الدفع لاستعادة ملاحظات الاجتماعات وObvee. يستمر الإملاء مع Flow في العمل.",
     },
-  "Meeting notes start on Lite.": {
-    fa: "یادداشت جلسه‌ها از طرح Lite شروع می‌شود.",
-    ar: "تبدأ ملاحظات الاجتماعات من خطة Lite.",
+  "Meeting notes are on Pro.": {
+    fa: "یادداشت جلسه‌ها در طرح Pro است.",
+    ar: "ملاحظات الاجتماعات متاحة في خطة Pro.",
   },
   "Every meeting, written up.": {
     fa: "هر جلسه، مکتوب.",
     ar: "كل اجتماع، مكتوبًا.",
   },
-  "Lite transcribes {count} meetings a month for {price}. Flow dictation stays free on every plan.":
+  "Pro includes unlimited meetings and {minutes} Obvee minutes a month for {price}. Flow dictation stays free on every plan.":
     {
-      fa: "Lite ماهانه {count} جلسه را با {price} رونویسی می‌کند. دیکته با Flow در همه طرح‌ها رایگان می‌ماند.",
-      ar: "تنسخ Lite {count} اجتماعات شهريًا مقابل {price}. يبقى الإملاء مع Flow مجانيًا في كل الخطط.",
+      fa: "Pro شامل جلسه‌های نامحدود و {minutes} دقیقه Obvee در ماه با {price} است. دیکته با Flow در همه طرح‌ها رایگان می‌ماند.",
+      ar: "تتضمن خطة Pro اجتماعات غير محدودة و{minutes} دقيقة من Obvee شهريًا مقابل {price}. يبقى الإملاء مع Flow مجانيًا في كل الخطط.",
     },
   Obvee: { fa: "Obvee", ar: "Obvee" },
-  "Obvee is on the Pro plan.": {
-    fa: "Obvee در طرح Pro است.",
-    ar: "Obvee متاح في خطة Pro.",
+  "Meetings and Obvee are on Pro.": {
+    fa: "جلسه‌ها و Obvee در طرح Pro هستند.",
+    ar: "الاجتماعات وObvee متاحان في خطة Pro.",
   },
-  "Ask out loud. Get it done.": {
-    fa: "بلند بپرسید. انجامش بدهید.",
-    ar: "اسأل بصوت عالٍ. وأنجز المهمة.",
+  "Unlimited meetings, plus Obvee.": {
+    fa: "جلسه‌های نامحدود، همراه با Obvee.",
+    ar: "اجتماعات غير محدودة، بالإضافة إلى Obvee.",
   },
-  "Pro includes {minutes} Obvee minutes and {count} meetings a month for {price}. Double-tap ⌘ to talk to Obvee.":
+  "Pro includes unlimited meetings and {minutes} Obvee minutes a month for {price}. Double-tap ⌘ to talk to Obvee.":
     {
-      fa: "Pro ماهانه {minutes} دقیقه Obvee و {count} جلسه را با {price} شامل می‌شود. برای صحبت با Obvee دو بار ⌘ را بزنید.",
-      ar: "تتضمن Pro شهريًا {minutes} دقيقة من Obvee و{count} اجتماعًا مقابل {price}. انقر ⌘ مرتين للتحدث إلى Obvee.",
+      fa: "Pro شامل جلسه‌های نامحدود و {minutes} دقیقه Obvee در ماه با {price} است. برای صحبت با Obvee دو بار ⌘ را بزنید.",
+      ar: "تتضمن خطة Pro اجتماعات غير محدودة و{minutes} دقيقة من Obvee شهريًا مقابل {price}. انقر ⌘ مرتين للتحدث إلى Obvee.",
     },
   "You've used this month's meetings.": {
     fa: "جلسه‌های این ماه را استفاده کرده‌اید.",
@@ -116,15 +139,14 @@ export default defineTranslations({
     fa: "دقیقه‌های Obvee تمام شد.",
     ar: "نفدت دقائق Obvee.",
   },
-  "Top up, or move up.": {
-    fa: "شارژ کنید، یا طرح را ارتقا دهید.",
-    ar: "اشحن رصيدك، أو انتقل لخطة أعلى.",
+  "Top up any time.": {
+    fa: "هر زمان خواستید شارژ کنید.",
+    ar: "اشحن رصيدك في أي وقت.",
   },
-  "Buy more minutes ({price} per {minutes} minutes, they never expire) or move to {plan} for more each month.":
-    {
-      fa: "دقیقه بیشتر بخرید ({price} برای هر {minutes} دقیقه، و هرگز منقضی نمی‌شوند) یا برای دقیقه‌های بیشتر در هر ماه به {plan} بروید.",
-      ar: "اشترِ دقائق إضافية ({price} لكل {minutes} دقائق، ولا تنتهي صلاحيتها أبدًا) أو انتقل إلى {plan} لمزيد كل شهر.",
-    },
+  "Upgrade to keep going.": {
+    fa: "برای ادامه، طرح خود را ارتقا دهید.",
+    ar: "قم بالترقية للمتابعة.",
+  },
   "Buy more minutes: {price} per {minutes} minutes, and they never expire.": {
     fa: "دقیقه بیشتر بخرید: {price} برای هر {minutes} دقیقه، و هرگز منقضی نمی‌شوند.",
     ar: "اشترِ دقائق إضافية: {price} لكل {minutes} دقائق، ولا تنتهي صلاحيتها أبدًا.",
@@ -207,12 +229,32 @@ export default defineTranslations({
     },
   Balance: { fa: "موجودی", ar: "الرصيد" },
   "{minutes} min": { fa: "{minutes} دقیقه", ar: "{minutes} دقيقة" },
-  "Credits are available on Pro and Ultra.": {
-    fa: "اعتبار در طرح‌های Pro و Ultra در دسترس است.",
-    ar: "الرصيد متاح في خطتي Pro وUltra.",
+  "Credits are available on Pro.": {
+    fa: "اعتبار در طرح Pro در دسترس است.",
+    ar: "الرصيد متاح في خطة Pro.",
   },
   "{used} · Unlimited": { fa: "{used} · نامحدود", ar: "{used} · غير محدود" },
   "Not on your plan": { fa: "در طرح شما نیست", ar: "غير متاح في خطتك" },
+
+  // Lite plan retirement & migration notice
+  "Lite plan retired": {
+    fa: "طرح Lite بازنشسته شد",
+    ar: "تم إيقاف خطة Lite",
+  },
+  "The Lite plan has been retired": {
+    fa: "طرح Lite بازنشسته شده است",
+    ar: "تم إيقاف خطة Lite",
+  },
+  "Your account was moved to Free, so Flow dictation stays free and unlimited. Resubscribe to Pro ({price}) for unlimited meetings and Obvee.":
+    {
+      fa: "حساب شما به طرح رایگان منتقل شد، بنابراین دیکته با Flow همچنان رایگان و نامحدود می‌ماند. برای جلسه‌های نامحدود و Obvee دوباره مشترک Pro ({price}) شوید.",
+      ar: "تم نقل حسابك إلى الخطة المجانية، لذا يبقى الإملاء مع Flow مجانيًا وغير محدود. أعد الاشتراك في Pro ({price}) للحصول على اجتماعات غير محدودة وObvee.",
+    },
+  "Your Lite plan was retired and your account moved to Free (Flow stays free and unlimited). Resubscribe to Pro ({price}) for unlimited meetings and Obvee.":
+    {
+      fa: "طرح Lite شما بازنشسته شد و حسابتان به طرح رایگان منتقل شد (Flow همچنان رایگان و نامحدود می‌ماند). برای جلسه‌های نامحدود و Obvee دوباره مشترک Pro ({price}) شوید.",
+      ar: "تم إيقاف خطة Lite الخاصة بك ونقل حسابك إلى الخطة المجانية (يبقى Flow مجانيًا وغير محدود). أعد الاشتراك في Pro ({price}) للحصول على اجتماعات غير محدودة وObvee.",
+    },
 
   // Team
   "Couldn't send the invitation. Try again.": {
@@ -238,10 +280,10 @@ export default defineTranslations({
     fa: "هر زمان می‌توانید آن را تغییر دهید.",
     ar: "غيّرها في أي وقت.",
   },
-  "Free covers unlimited Flow dictation. Lite adds meeting notes, Pro adds Obvee, your voice assistant.":
+  "Free covers unlimited Flow dictation. Pro adds unlimited meeting notes and Obvee, your voice assistant.":
     {
-      fa: "طرح رایگان دیکته نامحدود با Flow را پوشش می‌دهد. Lite یادداشت جلسه را اضافه می‌کند و Pro دستیار صوتی شما، Obvee، را.",
-      ar: "تشمل الخطة المجانية إملاءً غير محدود مع Flow. تضيف Lite ملاحظات الاجتماعات، وتضيف Pro مساعدك الصوتي Obvee.",
+      fa: "طرح رایگان دیکته نامحدود با Flow را پوشش می‌دهد. Pro یادداشت جلسه نامحدود و دستیار صوتی شما، Obvee، را اضافه می‌کند.",
+      ar: "تشمل الخطة المجانية إملاءً غير محدود مع Flow. وتضيف خطة Pro ملاحظات اجتماعات غير محدودة ومساعدك الصوتي Obvee.",
     },
   "Continue with Free": {
     fa: "ادامه با طرح رایگان",

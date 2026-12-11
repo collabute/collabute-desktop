@@ -1,4 +1,8 @@
-import { PERSONAL_TIERS, PLANS } from "@shared/lib/billing";
+import {
+  ENTERPRISE_CONTACT_URL,
+  PERSONAL_TIERS,
+  PLANS,
+} from "@shared/lib/billing";
 import type {
   PersonalBillingEntitlement,
   PersonalBillingTier,
@@ -20,24 +24,33 @@ interface PersonalPlanCardsProps {
   isBusy: boolean;
   onCheckout: (tier: PersonalBillingTier, options: { trial?: boolean }) => void;
   onPortal: (tier?: PersonalBillingTier) => void;
+  onContactEnterprise?: () => void;
   className?: string;
 }
 
-/** Free, Lite, Pro and Ultra side by side. Flat monthly prices, no seats. */
+/** Free, Pro and Enterprise side by side. Flat monthly prices, no seats. */
 export function PersonalPlanCards({
   personal,
   featuredTier,
   isBusy,
   onCheckout,
   onPortal,
+  onContactEnterprise,
   className,
 }: PersonalPlanCardsProps) {
   const trialOffer = formatTrialOffer(personal.trial);
+  const handleContactEnterprise = () => {
+    if (onContactEnterprise) {
+      onContactEnterprise();
+      return;
+    }
+    void window.collabute.shell.openExternal(ENTERPRISE_CONTACT_URL);
+  };
 
   return (
     <div
       className={cn(
-        "grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2",
+        "grid grid-cols-1 items-stretch gap-3 sm:grid-cols-3",
         className
       )}
     >
@@ -94,6 +107,13 @@ export function PersonalPlanCards({
               disabled: isBusy,
             };
             break;
+          case "contact":
+            primary = {
+              label: t("Contact us"),
+              onClick: handleContactEnterprise,
+              disabled: isBusy,
+            };
+            break;
           default:
             primary = null;
         }
@@ -120,9 +140,11 @@ export function PersonalPlanCards({
 
             <p className="mt-3 flex items-baseline gap-1.5">
               <span className="font-display text-[38px] leading-none tracking-[-0.04em] text-foreground">
-                {formatUsd(plan.monthlyPriceUsd)}
+                {plan.monthlyPriceUsd === null
+                  ? t("Custom")
+                  : formatUsd(plan.monthlyPriceUsd)}
               </span>
-              {plan.monthlyPriceUsd > 0 ? (
+              {plan.monthlyPriceUsd !== null && plan.monthlyPriceUsd > 0 ? (
                 <span className="font-display text-[15px] font-light italic text-muted-foreground">
                   {t("/month")}
                 </span>

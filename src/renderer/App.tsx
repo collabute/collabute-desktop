@@ -154,7 +154,11 @@ import {
   PERSONAL_GATE_CODES,
 } from "@shared/lib/billing";
 import { getSubscriptionGateFromCode } from "@renderer/lib/subscription-gate";
-import { openPaywall, PaywallHost } from "@renderer/features/paywall";
+import {
+  LiteMigrationBanner,
+  openPaywall,
+  PaywallHost,
+} from "@renderer/features/paywall";
 import { FeatureIntroHost } from "@renderer/features/feature-intro";
 import { YearInReviewHost } from "@renderer/features/year-in-review";
 import {
@@ -2700,6 +2704,11 @@ export function App() {
                   <BrowserToggleButton />
                 ) : undefined
               }
+            />
+            <LiteMigrationBanner
+              entitlement={entitlement}
+              hidden={activeView === "settings" && settingsTab === "billing"}
+              onResubscribe={() => handleSidebarSettingsClick("billing")}
             />
             {recordingError ? (
               <div className="border-b border-border bg-background px-3 py-2">
